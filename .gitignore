@@ -18,3 +18,6 @@ __pycache__/
 # IDEs
 .vscode/
 .idea/
+
+# Generated Dashboard
+dashboard.html
