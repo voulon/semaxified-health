@@ -1,4 +1,3 @@
-import math
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from pydantic import BaseModel, Field
@@ -26,16 +25,10 @@ class RuleConfig(BaseModel):
 
 def parse_rfc3339_to_datetime(ts: str) -> datetime:
     """Helper to parse API ISO-8601/RFC-3339 timestamp strings to datetime objects."""
-    # Replace Zulu 'Z' with +00:00 to keep it tz-aware or strip for UTC calculations
+    if not ts:
+        raise ValueError("Timestamp string cannot be empty")
     clean_ts = ts.replace("Z", "+00:00")
-    try:
-        return datetime.fromisoformat(clean_ts)
-    except ValueError:
-        # Fallback for fractional seconds or older python formats
-        if "." in clean_ts:
-            clean_ts = clean_ts.split(".")[0] + "+00:00"
-            return datetime.fromisoformat(clean_ts)
-        raise
+    return datetime.fromisoformat(clean_ts)
 
 
 def calculate_sleep_durations(sleep_point: Dict[str, Any]) -> Dict[str, float]:
@@ -43,8 +36,13 @@ def calculate_sleep_durations(sleep_point: Dict[str, Any]) -> Dict[str, float]:
     sleep_data = sleep_point.get("sleep", {})
     interval = sleep_data.get("interval", {})
     
-    start_time = parse_rfc3339_to_datetime(interval.get("startTime", ""))
-    end_time = parse_rfc3339_to_datetime(interval.get("endTime", ""))
+    start_ts = interval.get("startTime", "")
+    end_ts = interval.get("endTime", "")
+    if not start_ts or not end_ts:
+        raise ValueError("Google Health sleep session interval has missing/empty startTime or endTime")
+        
+    start_time = parse_rfc3339_to_datetime(start_ts)
+    end_time = parse_rfc3339_to_datetime(end_ts)
     
     # Session duration is total time in bed
     session_duration_hours = (end_time - start_time).total_seconds() / 3600.0
@@ -57,8 +55,12 @@ def calculate_sleep_durations(sleep_point: Dict[str, Any]) -> Dict[str, float]:
     awake_hours = 0.0
     
     for stage_point in stages:
-        s_start = parse_rfc3339_to_datetime(stage_point.get("startTime", ""))
-        s_end = parse_rfc3339_to_datetime(stage_point.get("endTime", ""))
+        s_start_ts = stage_point.get("startTime", "")
+        s_end_ts = stage_point.get("endTime", "")
+        if not s_start_ts or not s_end_ts:
+            continue
+        s_start = parse_rfc3339_to_datetime(s_start_ts)
+        s_end = parse_rfc3339_to_datetime(s_end_ts)
         duration = (s_end - s_start).total_seconds() / 3600.0
         
         stage_name = stage_point.get("stage", "").upper()
@@ -113,9 +115,12 @@ def calculate_sri_proxy(sleep_history: List[Dict[str, Any]]) -> float:
         if bed_minutes > 720:
             bed_minutes -= 1440
             
+        # Handle wrap-around wakeup times
+        if wake_minutes > 720:
+            wake_minutes -= 1440
+            
         bedtime_offsets.append(bed_minutes)
         wakeup_offsets.append(wake_minutes)
-        
     # Calculate average bedtime and wakeup time
     avg_bedtime = sum(bedtime_offsets) / len(bedtime_offsets)
     avg_wakeup = sum(wakeup_offsets) / len(wakeup_offsets)
@@ -130,20 +135,17 @@ def calculate_sri_proxy(sleep_history: List[Dict[str, Any]]) -> float:
 
 
 def calculate_rolling_debt(sleep_history: List[Dict[str, Any]], config: RuleConfig) -> float:
-    """Calculates accumulated sleep debt over the specified window (Belenky et al. 2003)."""
-    # For simplicity in testing/usage, we compare against config.baseline_sleep_target_hours
-    # if historical dynamic targets are not stored.
-    debt = 0.0
-    # Check up to the config window limit
+    """Calculates net accumulated sleep debt over the specified window (Belenky et al. 2003)."""
+    net_debt = 0.0
     history_window = sleep_history[:config.sleep_debt_window_days]
     
     for point in history_window:
         metrics = calculate_sleep_durations(point)
         actual = metrics["total_asleep_hours"]
         target = config.baseline_sleep_target_hours
-        debt += max(0.0, target - actual)
+        net_debt += (target - actual)
         
-    return round(debt, 2)
+    return round(max(0.0, net_debt), 2)
 
 
 def calculate_activity_fatigue(active_minutes: float, calories_burned: float, config: RuleConfig) -> float:
@@ -317,8 +319,9 @@ def process_sleep_advisor_metrics(
     sri_score = calculate_sri_proxy(sleep_history)
     
     # 5. Extract average sleep duration across history window for body comp / immune calcs
-    total_sleep_in_window = sum(calculate_sleep_durations(p)["total_asleep_hours"] for p in sleep_history)
-    avg_sleep_in_window = round(total_sleep_in_window / len(sleep_history), 2)
+    history_slice = sleep_history[:config.sleep_debt_window_days]
+    total_sleep_in_window = sum(calculate_sleep_durations(p)["total_asleep_hours"] for p in history_slice)
+    avg_sleep_in_window = round(total_sleep_in_window / len(history_slice), 2)
     
     # Count consecutive restricted days (<6h)
     consecutive_restricted_days = 0

@@ -100,6 +100,16 @@ def test_calculate_rolling_debt():
     debt = calculate_rolling_debt([s1, s2], config)
     assert debt == 3.0
 
+    # 1 restricted night (6.0h -> 2h debt) followed by 1 oversleeping night (9.5h -> -1.5h debt)
+    s3 = make_mock_sleep_point("2026-06-22T00:00:00Z", "2026-06-22T06:00:00Z", [])
+    s4 = make_mock_sleep_point("2026-06-23T00:00:00Z", "2026-06-23T09:30:00Z", [])
+    debt_recovered = calculate_rolling_debt([s3, s4], config)
+    assert debt_recovered == 0.5  # 2.0 - 1.5 = 0.5
+
+    # 1 oversleeping night only (no debt, should clamp to 0.0)
+    debt_clamped = calculate_rolling_debt([s4], config)
+    assert debt_clamped == 0.0
+
 
 def test_calculate_activity_fatigue():
     config = RuleConfig(
