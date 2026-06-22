@@ -63,7 +63,7 @@ def calculate_sleep_durations(sleep_point: Dict[str, Any]) -> Dict[str, float]:
         s_end = parse_rfc3339_to_datetime(s_end_ts)
         duration = (s_end - s_start).total_seconds() / 3600.0
         
-        stage_name = stage_point.get("stage", "").upper()
+        stage_name = (stage_point.get("stage") or stage_point.get("type", "")).upper()
         if stage_name == "DEEP":
             deep_hours += duration
         elif stage_name == "REM":

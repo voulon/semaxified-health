@@ -322,21 +322,24 @@ def main():
         calories = 0.0
         if active_points:
             for p in active_points:
-                val = p.get("activeMinutes", {}).get("duration")
-                if val is None:
-                    val = p.get("active_minutes", {}).get("duration")
-                if val is None:
-                    val = p.get("duration", 0.0)
-                active_mins += float(val)
+                levels = p.get("activeMinutes", {}).get("activeMinutesByActivityLevel", [])
+                if not levels:
+                    levels = p.get("activeMinutesByActivityLevel", [])
+                for lvl in levels:
+                    val = lvl.get("activeMinutes") or lvl.get("duration", "0")
+                    active_mins += float(val)
         if calorie_points:
             for p in calorie_points:
-                val = p.get("activeEnergyBurned", {}).get("calories")
+                val = p.get("activeEnergyBurned", {}).get("kcal")
                 if val is None:
-                    val = p.get("active_energy_burned", {}).get("calories")
+                    val = p.get("active_energy_burned", {}).get("kcal")
+                if val is None:
+                    val = p.get("kcal")
+                if val is None:
+                    val = p.get("activeEnergyBurned", {}).get("calories")
                 if val is None:
                     val = p.get("calories", 0.0)
                 calories += float(val)
-            
         activity_data = {
             "active_minutes": active_mins,
             "calories_burned": calories
