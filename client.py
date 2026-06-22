@@ -1,5 +1,4 @@
 import logging
-import urllib.parse
 from typing import List, Dict, Any, Optional
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2.credentials import Credentials
@@ -22,13 +21,23 @@ class GoogleHealthClient:
         """Generic method to fetch data points for a specific data type from the API."""
         url = f"{BASE_URL}/users/me/dataTypes/{data_type}/dataPoints"
         params: Dict[str, Any] = {}
-
         if start_time_rfc3339:
             # Map kebab-case data type to snake_case for the AIP-160 filter parameter
             snake_data_type = data_type.replace("-", "_")
-            filter_expr = f'{snake_data_type}.interval.start_time >= "{start_time_rfc3339}"'
-            params["filter"] = filter_expr
+            if data_type == "sleep":
+                filter_field = "sleep.interval.end_time"
+                val = start_time_rfc3339
+            elif data_type == "heart-rate":
+                filter_field = "heart_rate.sample_time.physical_time"
+                val = start_time_rfc3339
+            elif data_type == "daily-heart-rate-variability":
+                filter_field = "daily_heart_rate_variability.date"
+                val = start_time_rfc3339.split("T")[0]
+            else:
+                filter_field = f"{snake_data_type}.interval.start_time"
+                val = start_time_rfc3339
 
+            params["filter"] = f'{filter_field} >= "{val}"'
         logger.info(f"Fetching {data_type} data from: {url} with filter: {params.get('filter', 'None')}")
         
         data_points = []

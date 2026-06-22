@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 from datetime import datetime, timedelta
@@ -47,10 +48,7 @@ def main():
                 if data:
                     print("Sample Data Point:")
                     # Print the first sample formatted nicely
-                    import json
                     print(json.dumps(data[0], indent=2))
-                else:
-                    print("No data points found in this period.")
             except Exception as e:
                 print(f"[ERROR] Failed to fetch {label}: {e}", file=sys.stderr)
             print()

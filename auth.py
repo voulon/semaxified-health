@@ -61,9 +61,23 @@ def get_credentials() -> Credentials:
             check_credentials_file()
             print("Starting Google OAuth 2.0 flow. Opening browser...")
             
-            # Using port 8080 as configured in the redirect URI
+            # Detect client type to determine port configuration
+            client_type = "installed"
+            try:
+                with open(CREDENTIALS_FILE, "r") as f:
+                    client_data = json.load(f)
+                    if "web" in client_data:
+                        client_type = "web"
+            except Exception:
+                pass
+
             flow = InstalledAppFlow.from_client_secrets_file(CREDENTIALS_FILE, SCOPES)
-            creds = flow.run_local_server(port=8080)
+            if client_type == "web":
+                print("Detected 'Web Application' client type. Using redirect port 8080...")
+                creds = flow.run_local_server(port=8080)
+            else:
+                print("Detected 'Desktop Application' client type. Using dynamic port...")
+                creds = flow.run_local_server()
 
         # Cache the valid credentials for subsequent runs
         try:
