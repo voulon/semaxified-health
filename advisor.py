@@ -3,7 +3,7 @@ import json
 import re
 from typing import Dict, Any, Optional, Tuple
 from dotenv import load_dotenv
-import google.generativeai as genai
+from google import genai
 
 from profile_manager import load_profile, update_profile, format_profile_for_llm, UserProfile, ActiveDecision
 from metrics import RuleConfig
@@ -206,11 +206,13 @@ def query_advisor(
         
     # Configure and run live query
     try:
-        genai.configure(api_key=api_key)
-        model = genai.GenerativeModel(MODEL_NAME)
+        client = genai.Client(api_key=api_key)
         
         print(f"Sending prompt to Gemini ({MODEL_NAME})...")
-        response = model.generate_content(prompt)
+        response = client.models.generate_content(
+            model=MODEL_NAME,
+            contents=prompt
+        )
         
         # Guard against blocked/empty generation
         if not response.candidates or not response.candidates[0].content.parts:

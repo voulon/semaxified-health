@@ -139,12 +139,11 @@ def test_query_advisor_dry_run(mock_metrics_results, mock_profile_path, mock_pap
 
 
 @patch.dict(os.environ, {"GEMINI_API_KEY": "fake_test_key"})
-@patch("google.generativeai.GenerativeModel")
-def test_query_advisor_live_with_habit_update(mock_gen_model, mock_metrics_results, mock_profile_path, mock_papers_path):
+@patch("google.genai.Client")
+def test_query_advisor_live_with_habit_update(mock_genai_client_class, mock_metrics_results, mock_profile_path, mock_papers_path):
     # Mock the LLM client
-    mock_model_instance = MagicMock()
-    mock_gen_model.return_value = mock_model_instance
-    
+    mock_client_instance = MagicMock()
+    mock_genai_client_class.return_value = mock_client_instance
     # Generate LLM response containing the XML/JSON habit update block
     mock_response = MagicMock()
     mock_response.text = (
@@ -157,7 +156,7 @@ def test_query_advisor_live_with_habit_update(mock_gen_model, mock_metrics_resul
         "}\n"
         "</json_habit_update>"
     )
-    mock_model_instance.generate_content.return_value = mock_response
+    mock_client_instance.models.generate_content.return_value = mock_response
     
     res = query_advisor(mock_metrics_results, mock_profile_path, mock_papers_path)
     
