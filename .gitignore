@@ -21,3 +21,4 @@ __pycache__/
 
 # Generated Dashboard
 dashboard.html
+user_tests/assembled_prompt.txt

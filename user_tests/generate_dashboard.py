@@ -11,6 +11,8 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from auth import get_credentials
 from client import GoogleHealthClient
 from metrics import process_sleep_advisor_metrics, RuleConfig, parse_rfc3339_to_datetime
+from advisor import query_advisor
+from profile_manager import load_profile, format_profile_for_llm
 
 
 def format_timestamp(dt: datetime) -> str:
@@ -66,7 +68,7 @@ def generate_mock_data() -> tuple:
     return sleep_history, activity
 
 
-def render_html_dashboard(results: Dict[str, Any], is_mock: bool, output_path: str):
+def render_html_dashboard(results: Dict[str, Any], is_mock: bool, advice_text: str, profile_context: str, output_path: str):
     """Generates a styled, responsive HTML dashboard using Tailwind CSS to display the rule outcomes."""
     t_metrics = results["target_date_metrics"]
     stages = results["sleep_stages"]
@@ -282,6 +284,29 @@ def render_html_dashboard(results: Dict[str, Any], is_mock: bool, output_path: s
                 
             </div>
         </section>
+
+        <!-- Advisor Section -->
+        <section class="bg-gray-900/40 border border-gray-800 rounded-2xl p-6 mb-10">
+            <div class="flex justify-between items-center border-b border-gray-800 pb-4 mb-6">
+                <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                    🤖 Advisor's Analysis & Action Plan
+                </h2>
+                <span class="text-xs px-2.5 py-0.5 rounded bg-blue-900/30 text-blue-300 border border-blue-800">
+                    Live Gemini Synthesis
+                </span>
+            </div>
+            <div class="text-gray-300 text-sm leading-relaxed whitespace-pre-line">
+                {advice_text}
+            </div>
+        </section>
+
+        <!-- Current User Profile Memory Card -->
+        <section class="bg-gray-900/20 border border-gray-800 rounded-2xl p-6 mb-10">
+            <h2 class="text-lg font-bold text-white mb-4">Current Habit Profile & Constraints (profile.json)</h2>
+            <div class="text-gray-400 text-xs font-mono leading-relaxed whitespace-pre-line bg-black/40 border border-gray-800 p-4 rounded-xl">
+                {profile_context}
+            </div>
+        </section>
     </div>
 </body>
 </html>
@@ -384,13 +409,22 @@ def main():
     config = RuleConfig()
     results = process_sleep_advisor_metrics(sleep_data, activity_data, config)
     
+    # Query advisor
+    print("[Step 3] Querying advisor engine for personalized recommendations...")
+    advisor_results = query_advisor(results, profile_path="profile.json", papers_path="research/papers.json")
+    advice_text = advisor_results["advice"]
+    
+    # Format user profile for display
+    profile = load_profile("profile.json")
+    profile_context = format_profile_for_llm(profile)
+    
     # Generate webpage
     output_path = os.path.abspath("dashboard.html")
-    print(f"[Step 3] Rendering visual HTML dashboard to {output_path}...")
-    render_html_dashboard(results, is_mock, output_path)
+    print(f"[Step 4] Rendering visual HTML dashboard to {output_path}...")
+    render_html_dashboard(results, is_mock, advice_text, profile_context, output_path)
     
     # Open dashboard in browser
-    print("[Step 4] Opening dashboard in your default browser...")
+    print("[Step 5] Opening dashboard in your default browser...")
     webbrowser.open(f"file://{output_path}")
     print("\n[SUCCESS] Generator complete. Check your web browser!")
 

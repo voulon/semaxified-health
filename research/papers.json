@@ -1,0 +1,47 @@
+{
+  "sleep_regularity": {
+    "citations": [
+      "Windred, D. P., Burns, A. C., Lane, J. M., et al. (2024). Sleep regularity is a stronger predictor of mortality risk than sleep duration: A prospective cohort study. Sleep, 47(1), zsad253.",
+      "Phillips, A. J. K., Clerx, W. M., O’Brien, C. S., et al. (2017). Irregular sleep/wake patterns are associated with poorer academic performance and delayed circadian/sleep timing in college students. Scientific Reports, 7, 321."
+    ],
+    "findings": "Windred et al. (2024) analyzed accelerometer data from 60,977 UK Biobank participants and demonstrated that higher Sleep Regularity Index (SRI) scores are strongly associated with a 20% to 48% reduction in all-cause mortality, and a 27% to 57% reduction in cardiometabolic mortality compared to the least regular group. Phillips et al. (2017) showed that sleep schedule irregularity shifts circadian phase markers, delays melatonin release, and deteriorates cognitive performance, indicating that consistency in sleep onset and offset times is a primary driver of autonomic recovery."
+  },
+  "sleep_debt": {
+    "citations": [
+      "Van Dongen, H. P. A., Maislin, G., Mullington, J. M., & Dinges, D. F. (2003). The cumulative cost of additional wakefulness: dose-response effects on neurobehavioral functions and sleep physiology from chronic sleep restriction and total sleep deprivation. Sleep, 26(2), 117-126.",
+      "Belenky, G., Wesensten, N. J., Thorne, D. R., et al. (2003). Patterns of performance degradation and recovery during sleep restriction and subsequent recovery: a sleep dose-response study. Journal of Sleep Research, 12(1), 1-12."
+    ],
+    "findings": "Van Dongen et al. (2003) showed that restricting sleep to 6 hours or less per night leads to a linear accumulation of cognitive performance deficits (PVT attention lapses) equivalent to up to 2 full days of total sleep deprivation (TSD). Subjective sleepiness scores plateaued, showing users lose self-awareness of their cognitive degradation. Belenky et al. (2003) demonstrated that 3 recovery nights are insufficient to reverse performance deficits from 7 days of mild sleep restriction."
+  },
+  "exercise_fatigue": {
+    "citations": [
+      "Kredlow, M. A., Capozzoli, M. C., Hearon, B. A., Calkins, A. W., & Otto, M. W. (2015). The effects of physical activity on sleep: a meta-analytic review. Journal of Behavioral Medicine, 38(3), 427-449.",
+      "Kovacevic, A., Mavros, Y., Heisz, J. J., & Singh, M. A. F. (2018). The Effect of Resistance Exercise on Sleep: A Systematic Review of Randomized Controlled Trials. Journal of Clinical Medicine, 7(7), 163."
+    ],
+    "findings": "Kredlow et al. (2015) conducted a meta-analytic review demonstrating that acute exercise increases Total Sleep Time (TST), significantly increases Slow Wave Sleep (SWS / deep sleep), and decreases sleep onset latency, highlighting that physical exercise drives physiological sleep pressure. Kovacevic et al. (2018) confirmed that resistance training specifically increases sleep efficiency and deep NREM sleep percentages."
+  },
+  "body_composition": {
+    "citations": [
+      "Nedeltcheva, A. V., Kilkus, J. M., Imperial, J., Schoeller, D. A., & Penev, P. D. (2010). Insufficient sleep undermines dietary efforts to reduce adiposity. Annals of Internal Medicine, 153(5), 285-293."
+    ],
+    "findings": "Nedeltcheva et al. (2010) ran a randomized crossover study showing that under caloric restriction, sleeping 5.5 hours instead of 8.5 hours reduces fat loss by 55% (1.4kg vs 0.6kg) and increases the loss of fat-free mass (muscle) by 60% (1.5kg vs 2.4kg), demonstrating that sleep duration acts as a critical regulator of energy partitioning."
+  },
+  "testosterone": {
+    "citations": [
+      "Leproult, R., & Van Cauter, E. (2011). Effect of 1 week of sleep restriction on testosterone levels in young healthy men. JAMA, 305(21), 2173-2174."
+    ],
+    "findings": "Leproult & Van Cauter (2011) showed that 1 week of sleep restriction to 5 hours per night decreases daytime testosterone levels by 10% to 15% in healthy young men, representing a level of hormonal decline equivalent to 10 to 15 years of aging."
+  },
+  "immune_susceptibility": {
+    "citations": [
+      "Prather, A. A., Janicki-Deverts, D., Hall, M. H., et al. (2015). Behaviorally Assessed Sleep and Susceptibility to the Common Cold. Sleep, 38(9), 1353-1359."
+    ],
+    "findings": "Prather et al. (2015) behaviorally tracked sleep and exposed participants to rhinovirus, demonstrating that sleeping less than 6 hours per night was associated with a 4.2 times higher risk of catching the common cold compared to sleeping more than 7 hours. Less than 5 hours increased risk to 4.5 times."
+  },
+  "sleep_extension": {
+    "citations": [
+      "Mah, C. D., Mah, K. E., Kezirian, E. J., & Dement, W. C. (2011). The Effects of Sleep Extension on the Athletic Performance of Collegiate Basketball Players. Sleep, 34(7), 943-950."
+    ],
+    "findings": "Mah et al. (2011) showed that extending sleep duration to 9-10 hours per night for 5-7 weeks increases athletic motor performance, leading to a 9% increase in free-throw and 3-point shooting accuracy and a 5% speed boost in sprints."
+  }
+}
