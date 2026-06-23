@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sleep Quality Advisor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Animated background orbs -->
+  <div class="bg-orbs" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <div class="app">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-left">
+        <div class="logo">
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+            <circle cx="16" cy="16" r="14" stroke="url(#logoGrad)" stroke-width="2.5" fill="none"/>
+            <path d="M16 6C10.5 6 6 10.5 6 16s4.5 10 10 10c2.8 0 5.3-1.2 7-3" stroke="url(#logoGrad)" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+            <circle cx="16" cy="16" r="4" fill="url(#logoGrad)"/>
+            <defs>
+              <linearGradient id="logoGrad" x1="0" y1="0" x2="32" y2="32">
+                <stop offset="0%" stop-color="#a78bfa"/>
+                <stop offset="100%" stop-color="#38bdf8"/>
+              </linearGradient>
+            </defs>
+          </svg>
+          <span class="logo-text">Sleep Advisor</span>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="health-badge" id="healthBadge">
+          <span class="health-dot"></span>
+          <span class="health-text">Connecting...</span>
+        </div>
+        <button class="btn btn-ghost" id="btnProfile" title="Edit Profile">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 12 0v1"/></svg>
+        </button>
+        <button class="btn btn-primary" id="btnRefresh">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M1 4v6h6"/><path d="M3.5 15a9 9 0 1 0 2.1-7.6L1 10"/></svg>
+          Refresh
+        </button>
+      </div>
+    </header>
+
+    <!-- Loading state -->
+    <div class="loading-overlay" id="loadingOverlay">
+      <div class="spinner"></div>
+      <p>Analyzing your sleep data...</p>
+    </div>
+
+    <!-- Main dashboard -->
+    <main class="dashboard" id="dashboard">
+      <!-- Row 1: Hero metrics -->
+      <section class="hero-row">
+        <div class="card card-sleep-score" id="cardSleepScore">
+          <div class="card-header">
+            <span class="card-label">Sleep Quality</span>
+            <span class="card-date" id="targetDate">--</span>
+          </div>
+          <div class="score-ring-wrap">
+            <canvas id="scoreRing" width="200" height="200"></canvas>
+            <div class="score-ring-label">
+              <span class="score-value" id="scoreValue">--</span>
+              <span class="score-unit">hrs</span>
+              <span class="score-sub">of <span id="scoreTarget">--</span>h target</span>
+            </div>
+          </div>
+          <div class="score-delta" id="scoreDelta">--</div>
+        </div>
+
+        <div class="card card-stages">
+          <div class="card-header">
+            <span class="card-label">Sleep Stages</span>
+          </div>
+          <div class="stages-chart-wrap">
+            <canvas id="stagesChart"></canvas>
+          </div>
+        </div>
+
+        <div class="card card-regularity">
+          <div class="card-header">
+            <span class="card-label">Regularity Index</span>
+          </div>
+          <div class="gauge-wrap">
+            <div class="gauge" id="regularityGauge">
+              <div class="gauge-fill"></div>
+              <div class="gauge-cover">
+                <span class="gauge-value" id="regularityValue">--</span>
+                <span class="gauge-sub">/ 100</span>
+              </div>
+            </div>
+            <p class="gauge-label">Higher is better — consistency of sleep schedule</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Row 2: Deterministic indicators -->
+      <section class="metrics-row">
+        <div class="metric-card" id="metricDebt">
+          <div class="metric-icon debt-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+          </div>
+          <div class="metric-body">
+            <span class="metric-value" id="debtValue">--</span>
+            <span class="metric-label">Sleep Debt (hrs)</span>
+          </div>
+        </div>
+        <div class="metric-card" id="metricFatigue">
+          <div class="metric-icon fatigue-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+          </div>
+          <div class="metric-body">
+            <span class="metric-value" id="fatigueValue">--</span>
+            <span class="metric-label">Activity Fatigue Ext. (hrs)</span>
+          </div>
+        </div>
+        <div class="metric-card" id="metricActive">
+          <div class="metric-icon active-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+          </div>
+          <div class="metric-body">
+            <span class="metric-value" id="activeMinValue">--</span>
+            <span class="metric-label">Active Minutes</span>
+          </div>
+        </div>
+        <div class="metric-card" id="metricCalories">
+          <div class="metric-icon calories-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22c-4-3-8-7.5-8-12a8 8 0 0 1 16 0c0 4.5-4 9-8 12z"/><circle cx="12" cy="10" r="3"/></svg>
+          </div>
+          <div class="metric-body">
+            <span class="metric-value" id="caloriesValue">--</span>
+            <span class="metric-label">Calories Burned</span>
+          </div>
+        </div>
+        <div class="metric-card" id="metricRolling">
+          <div class="metric-icon rolling-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18"/><path d="M7 16l4-8 4 4 5-9"/></svg>
+          </div>
+          <div class="metric-body">
+            <span class="metric-value" id="rollingValue">--</span>
+            <span class="metric-label">Rolling Avg (hrs)</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Row 3: Research insights -->
+      <section class="section-title-row">
+        <h2 class="section-title">Research-Based Insights</h2>
+      </section>
+      <section class="research-row">
+        <div class="card card-research" id="cardCognitive">
+          <div class="research-icon">🧠</div>
+          <h3>Cognitive Performance</h3>
+          <p class="research-source">Van Dongen et al., 2003</p>
+          <div class="research-stats" id="cognitiveStats">
+            <div class="stat-item">
+              <span class="stat-val" id="pvtLapses">--</span>
+              <span class="stat-label">PVT Lapses</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-val" id="lapseIncrease">--</span>
+              <span class="stat-label">Increase</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-val" id="deprivationDays">--</span>
+              <span class="stat-label">TSD Equiv. Days</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card card-research" id="cardMortality">
+          <div class="research-icon">💓</div>
+          <h3>Mortality Risk</h3>
+          <p class="research-source">Windred et al., 2024</p>
+          <div class="research-stats" id="mortalityStats">
+            <div class="stat-item stat-wide">
+              <span class="stat-val" id="sriScore">--</span>
+              <span class="stat-label">SRI Score</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-val" id="sriQuintile">--</span>
+              <span class="stat-label">Quintile</span>
+            </div>
+          </div>
+          <p class="research-note" id="mortalityNote"></p>
+        </div>
+
+        <div class="card card-research" id="cardBody">
+          <div class="research-icon">⚖️</div>
+          <h3>Body Composition</h3>
+          <p class="research-source">Nedeltcheva et al., 2010</p>
+          <div class="research-stats" id="bodyStats">
+            <div class="stat-item">
+              <span class="stat-val" id="fatLossEff">--</span>
+              <span class="stat-label">Fat Loss Eff. %</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-val" id="musclePenalty">--</span>
+              <span class="stat-label">Muscle Loss ×</span>
+            </div>
+          </div>
+          <p class="research-note" id="bodyNote"></p>
+        </div>
+
+        <div class="card card-research" id="cardEndocrine">
+          <div class="research-icon">🧪</div>
+          <h3>Endocrine Health</h3>
+          <p class="research-source">Leproult & Van Cauter, 2011</p>
+          <div class="research-stats" id="endocrineStats">
+            <div class="stat-item stat-wide">
+              <span class="stat-val" id="testosteroneDrop">--</span>
+              <span class="stat-label">Testosterone Impact</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-val" id="agingEquiv">--</span>
+              <span class="stat-label">Aging Equivalence</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card card-research" id="cardImmune">
+          <div class="research-icon">🛡️</div>
+          <h3>Immune Function</h3>
+          <p class="research-source">Prather et al., 2015</p>
+          <div class="research-stats" id="immuneStats">
+            <div class="stat-item">
+              <span class="stat-val" id="viralSusceptibility">--</span>
+              <span class="stat-label">Viral Suscept. ×</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-val" id="infectionRisk">--</span>
+              <span class="stat-label">Infection Risk ↑</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card card-research" id="cardAthletic">
+          <div class="research-icon">🏃</div>
+          <h3>Athletic Performance</h3>
+          <p class="research-source">Mah et al., 2011</p>
+          <div class="research-stats" id="athleticStats">
+            <div class="stat-item">
+              <span class="stat-val" id="motorAccuracy">--</span>
+              <span class="stat-label">Fine Motor ↑</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-val" id="sprintSpeed">--</span>
+              <span class="stat-label">Sprint Speed ↑</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Row 4: AI Advice -->
+      <section class="advice-section">
+        <div class="card card-advice">
+          <div class="card-header">
+            <span class="card-label">AI Sleep Advisor</span>
+            <button class="btn btn-accent" id="btnAdvise">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+              Get Personalized Advice
+            </button>
+          </div>
+          <div class="advice-content" id="adviceContent">
+            <p class="advice-placeholder">Click "Get Personalized Advice" to receive AI-powered sleep recommendations based on your metrics and research data.</p>
+          </div>
+          <div class="advice-updates" id="adviceUpdates" style="display:none;">
+            <span class="updates-badge">✓ Profile auto-updated by advisor</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Profile Modal -->
+  <div class="modal-overlay" id="profileModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Your Sleep Profile</h2>
+        <button class="btn btn-ghost modal-close" id="btnCloseProfile">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-section">
+          <h3>Constraints</h3>
+          <div class="form-grid">
+            <label>
+              <span>Weekday Wake-up</span>
+              <input type="time" id="inputWeekdayWake" />
+            </label>
+            <label>
+              <span>Weekend Wake-up</span>
+              <input type="time" id="inputWeekendWake" />
+            </label>
+            <label>
+              <span>Earliest Bedtime</span>
+              <input type="time" id="inputEarliestBed" />
+            </label>
+            <label>
+              <span>Latest Bedtime</span>
+              <input type="time" id="inputLatestBed" />
+            </label>
+          </div>
+        </div>
+        <div class="form-section">
+          <h3>Habit Goals</h3>
+          <div class="form-grid">
+            <label>
+              <span>Target Regularity Index</span>
+              <input type="number" id="inputTargetRegularity" min="0" max="100" step="1" />
+            </label>
+            <label>
+              <span>Extension Strategy</span>
+              <select id="inputStrategy">
+                <option value="gradual">Gradual</option>
+                <option value="intensive">Intensive</option>
+              </select>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="inputWeekendCatchup" />
+              <span>Weekend catch-up allowed</span>
+            </label>
+          </div>
+        </div>
+        <div class="form-section">
+          <h3>Preferences</h3>
+          <div id="preferencesList" class="preferences-list"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="btnCancelProfile">Cancel</button>
+        <button class="btn btn-primary" id="btnSaveProfile">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
