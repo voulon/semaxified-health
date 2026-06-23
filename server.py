@@ -30,7 +30,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -46,17 +46,20 @@ class AdviseRequestPayload(BaseModel):
 
 
 def format_timestamp(dt: datetime) -> str:
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    from datetime import timezone
+    utc_dt = dt.astimezone(timezone.utc)
+    return utc_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 @app.get("/api/health")
 def health_check():
     """Simple health check endpoint."""
-    return {"status": "ok", "timestamp": datetime.utcnow().isoformat()}
+    from datetime import timezone
+    return {"status": "ok", "timestamp": datetime.now(timezone.utc).isoformat()}
 
 
 @app.get("/api/metrics")
-def get_advisor_metrics(days: int = 7):
+def get_advisor_metrics(days: int = 7, baseline_target: Optional[float] = None):
     """Fetches live Google Health data, processes it, and returns computed metrics."""
     try:
         creds = get_credentials()
@@ -113,16 +116,18 @@ def get_advisor_metrics(days: int = 7):
         }
         
         # Load baseline settings from profile
-        profile = load_profile("profile.json")
-        config = RuleConfig(
-            baseline_sleep_target_hours=profile.user_constraints.weekday_wakeup_time # wait, baseline target is in config
-        )
-        # Read baseline from profile config
-        config.baseline_sleep_target_hours = float(os.getenv("BASE_SLEEP_TARGET_HOURS", 7.5))
+        config = RuleConfig()
+        if baseline_target is not None:
+            config.baseline_sleep_target_hours = baseline_target
+        else:
+            # Read baseline from environment config or default
+            config.baseline_sleep_target_hours = float(os.getenv("BASE_SLEEP_TARGET_HOURS", 7.5))
         
         results = process_sleep_advisor_metrics(sleep_data, activity_data, config)
         return results
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error in /api/metrics: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -134,6 +139,8 @@ def get_profile():
     try:
         profile = load_profile("profile.json")
         return profile.model_dump()
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error in /api/profile: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -145,6 +152,8 @@ def post_profile(payload: ProfileUpdatePayload):
     try:
         updated = update_profile("profile.json", payload.updates)
         return updated.model_dump()
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error in updating /api/profile: {e}")
         raise HTTPException(status_code=400, detail=str(e))
@@ -154,8 +163,13 @@ def post_profile(payload: ProfileUpdatePayload):
 def get_advisor_advice(payload: Optional[AdviseRequestPayload] = None):
     """Computes sleep metrics and queries the LLM to get personalized grounding advice."""
     try:
-        # 1. Fetch metrics
-        metrics_results = get_advisor_metrics()
+        # Check for baseline target override in payload
+        baseline_target = None
+        if payload:
+            baseline_target = payload.baseline_sleep_target
+            
+        # 1. Fetch metrics (pass baseline target if overridden)
+        metrics_results = get_advisor_metrics(baseline_target=baseline_target)
         
         # 2. Run advisor LLM synthesis
         advisor_results = query_advisor(metrics_results, profile_path="profile.json", papers_path="research/papers.json")
@@ -170,6 +184,8 @@ def get_advisor_advice(payload: Optional[AdviseRequestPayload] = None):
             "current_profile": profile.model_dump()
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error in /api/advise: {e}")
         raise HTTPException(status_code=500, detail=str(e))
