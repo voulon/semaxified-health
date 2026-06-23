@@ -412,8 +412,29 @@ def main():
     # Query advisor
     print("[Step 3] Querying advisor engine for personalized recommendations...")
     advisor_results = query_advisor(results, profile_path="profile.json", papers_path="research/papers.json")
-    advice_text = advisor_results["advice"]
+    advice_data = advisor_results["advice"]
     
+    # Format structured JSON advice to clean plain text for visualizer rendering
+    if isinstance(advice_data, dict):
+        formatted_parts = []
+        if advice_data.get("text"):
+            formatted_parts.append(advice_data["text"])
+        elif advice_data.get("summary"):
+            formatted_parts.append(advice_data["summary"])
+            
+        if advice_data.get("analysis_points"):
+            formatted_parts.append("\nANALYSIS POINTS:")
+            for pt in advice_data["analysis_points"]:
+                formatted_parts.append(f"• {pt.get('metric')}: {pt.get('observation')}\n  Impact: {pt.get('impact')}")
+                
+        if advice_data.get("recommendations"):
+            formatted_parts.append("\nRECOMMENDATIONS:")
+            for rec in advice_data["recommendations"]:
+                formatted_parts.append(f"• {rec.get('action')}\n  Rationale: {rec.get('rationale')}")
+                
+        advice_text = "\n".join(formatted_parts)
+    else:
+        advice_text = str(advice_data)
     # Format user profile for display
     profile = load_profile("profile.json")
     profile_context = format_profile_for_llm(profile)

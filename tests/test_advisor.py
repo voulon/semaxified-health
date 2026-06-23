@@ -134,7 +134,7 @@ def test_query_advisor_dry_run(mock_metrics_results, mock_profile_path, mock_pap
         json.dump(papers, f)
         
     res = query_advisor(mock_metrics_results, local_profile_path, local_papers_path)
-    assert "Dry-run Mode" in res["advice"]
+    assert "Dry-run Mode" in res["advice"]["text"]
     assert res["updates_applied"] is False
 
 
@@ -146,25 +146,68 @@ def test_query_advisor_live_with_habit_update(mock_genai_client_class, mock_metr
     mock_genai_client_class.return_value = mock_client_instance
     # Generate LLM response containing the XML/JSON habit update block
     mock_response = MagicMock()
-    mock_response.text = (
-        "Here is your advice. You should try going to bed earlier.\n"
-        "<json_habit_update>\n"
-        "{\n"
-        "  \"user_constraints\": {\n"
-        "    \"earliest_bedtime\": \"22:15\"\n"
-        "  }\n"
-        "}\n"
-        "</json_habit_update>"
-    )
+    mock_response.text = json.dumps({
+        "response_type": "analysis",
+        "text": "Here is your advice. You should try going to bed earlier.",
+        "analysis_points": [],
+        "recommendations": [],
+        "habit_update": {
+            "user_constraints": {
+                "earliest_bedtime": "22:15"
+            }
+        }
+    })
     mock_client_instance.models.generate_content.return_value = mock_response
     
     res = query_advisor(mock_metrics_results, mock_profile_path, mock_papers_path)
     
-    # Verify advice text has the XML tag cleaned up
-    assert "Here is your advice." in res["advice"]
-    assert "<json_habit_update>" not in res["advice"]
+    assert "Here is your advice." in res["advice"]["text"]
     assert res["updates_applied"] is True
     
     # Verify profile was updated
     updated_profile = load_profile(mock_profile_path)
     assert updated_profile.user_constraints.earliest_bedtime == "22:15"
+
+
+@patch.dict(os.environ, {"GEMINI_API_KEY": "fake_test_key"})
+@patch("google.genai.Client")
+def test_query_advisor_interactive_chat(mock_genai_client_class, mock_metrics_results, mock_profile_path, mock_papers_path):
+    from advisor import reset_session, chat_sessions
+    
+    # Mock LLM response
+    mock_client_instance = MagicMock()
+    mock_genai_client_class.return_value = mock_client_instance
+    mock_response = MagicMock()
+    mock_response.text = json.dumps({
+        "response_type": "chat",
+        "text": "Yes, sleeping earlier will help repay your sleep debt.",
+        "analysis_points": None,
+        "recommendations": None,
+        "habit_update": None
+    })
+    mock_client_instance.models.generate_content.return_value = mock_response
+    
+    session_id = "test-session-123"
+    reset_session(session_id)
+    
+    # 1. First query: Initial analysis
+    res1 = query_advisor(mock_metrics_results, mock_profile_path, mock_papers_path, session_id=session_id)
+    assert session_id in chat_sessions
+    assert len(chat_sessions[session_id]["history"]) == 2 # user prompt + model response
+    
+    # 2. Second query: Chat message
+    res2 = query_advisor(
+        mock_metrics_results,
+        mock_profile_path,
+        mock_papers_path,
+        session_id=session_id,
+        user_message="Should I sleep earlier tonight?"
+    )
+    assert len(chat_sessions[session_id]["history"]) == 4 # prev (2) + user (1) + model (1)
+    assert res2["advice"]["response_type"] == "chat"
+    assert "sleeping earlier" in res2["advice"]["text"]
+    
+    # Clean up
+    reset_session(session_id)
+    assert session_id not in chat_sessions
+

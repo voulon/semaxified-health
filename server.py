@@ -14,7 +14,7 @@ from auth import get_credentials
 from client import GoogleHealthClient
 from metrics import process_sleep_advisor_metrics, RuleConfig, parse_rfc3339_to_datetime
 from profile_manager import load_profile, update_profile, format_profile_for_llm
-from advisor import query_advisor
+from advisor import query_advisor, reset_session
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -43,8 +43,13 @@ class ProfileUpdatePayload(BaseModel):
 class AdviseRequestPayload(BaseModel):
     # Optional parameters to override defaults
     baseline_sleep_target: Optional[float] = None
+    session_id: Optional[str] = None
 
 
+class ChatRequestPayload(BaseModel):
+    session_id: str
+    message: str
+    baseline_sleep_target: Optional[float] = None
 def format_timestamp(dt: datetime) -> str:
     from datetime import timezone
     utc_dt = dt.astimezone(timezone.utc)
@@ -163,16 +168,22 @@ def post_profile(payload: ProfileUpdatePayload):
 def get_advisor_advice(payload: Optional[AdviseRequestPayload] = None):
     """Computes sleep metrics and queries the LLM to get personalized grounding advice."""
     try:
-        # Check for baseline target override in payload
         baseline_target = None
+        session_id = None
         if payload:
             baseline_target = payload.baseline_sleep_target
+            session_id = payload.session_id
             
         # 1. Fetch metrics (pass baseline target if overridden)
         metrics_results = get_advisor_metrics(baseline_target=baseline_target)
         
         # 2. Run advisor LLM synthesis
-        advisor_results = query_advisor(metrics_results, profile_path="profile.json", papers_path="research/papers.json")
+        advisor_results = query_advisor(
+            metrics_results,
+            profile_path="profile.json",
+            papers_path="research/papers.json",
+            session_id=session_id
+        )
         
         # 3. Reload profile to include any habit updates applied by the LLM
         profile = load_profile("profile.json")
@@ -189,3 +200,51 @@ def get_advisor_advice(payload: Optional[AdviseRequestPayload] = None):
     except Exception as e:
         logger.error(f"Error in /api/advise: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/chat")
+def chat_with_advisor(payload: ChatRequestPayload):
+    """Continues a dynamic, context-injected conversation with the advisor."""
+    try:
+        # 1. Retrieve cached metrics from session if available to avoid redundant Google Health API fetches
+        from advisor import get_session
+        session = get_session(payload.session_id)
+        if session:
+            metrics_results = session["metrics"]
+        else:
+            metrics_results = get_advisor_metrics(baseline_target=payload.baseline_sleep_target)
+        
+        # 2. Run advisor LLM synthesis with message and history
+        advisor_results = query_advisor(
+            metrics_results,
+            profile_path="profile.json",
+            papers_path="research/papers.json",
+            session_id=payload.session_id,
+            user_message=payload.message
+        )
+        
+        # 3. Reload profile to include any habit updates applied by the LLM
+        profile = load_profile("profile.json")
+        
+        return {
+            "advice": advisor_results["advice"],
+            "updates_applied": advisor_results["updates_applied"],
+            "current_profile": profile.model_dump()
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error in /api/chat: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/chat/reset")
+def reset_advisor_chat_session(payload: Dict[str, str]):
+    """Clears the chat history for a session from memory."""
+    session_id = payload.get("session_id")
+    if not session_id:
+        raise HTTPException(status_code=400, detail="session_id is required")
+    reset_session(session_id)
+    logger.info(f"Reset chat session: {session_id}")
+    return {"status": "success", "message": f"Session {session_id} reset successfully."}

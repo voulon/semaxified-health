@@ -73,16 +73,73 @@ def test_post_advise_endpoint(mock_load, mock_query, mock_metrics):
     from profile_manager import UserProfile
     mock_load.return_value = UserProfile()
     mock_metrics.return_value = {"calculated_metrics": {}}
-    mock_query.return_value = {"advice": "Good job sleeping", "updates_applied": False}
+    
+    mock_advice = {
+        "response_type": "analysis",
+        "text": "Good job sleeping",
+        "analysis_points": [],
+        "recommendations": []
+    }
+    mock_query.return_value = {"advice": mock_advice, "updates_applied": False}
     
     payload = {
-        "baseline_sleep_target": 8.0
+        "baseline_sleep_target": 8.0,
+        "session_id": "test-session"
     }
     response = client.post("/api/advise", json=payload)
     assert response.status_code == 200
     data = response.json()
-    assert data["advice"] == "Good job sleeping"
+    assert data["advice"]["text"] == "Good job sleeping"
+    assert data["advice"]["response_type"] == "analysis"
     assert data["updates_applied"] is False
     # Verify that get_advisor_metrics was called with overridden target
     mock_metrics.assert_called_with(baseline_target=8.0)
+
+
+@patch("server.get_advisor_metrics")
+@patch("server.query_advisor")
+@patch("server.load_profile")
+def test_post_chat_endpoint(mock_load, mock_query, mock_metrics):
+    from profile_manager import UserProfile
+    mock_load.return_value = UserProfile()
+    mock_metrics.return_value = {"calculated_metrics": {}}
+    
+    mock_advice = {
+        "response_type": "chat",
+        "text": "Sure, sleeping early will help.",
+        "habit_update": None
+    }
+    mock_query.return_value = {"advice": mock_advice, "updates_applied": False}
+    
+    payload = {
+        "session_id": "test-session",
+        "message": "Should I sleep earlier?",
+        "baseline_sleep_target": 8.0
+    }
+    response = client.post("/api/chat", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["advice"]["text"] == "Sure, sleeping early will help."
+    assert data["advice"]["response_type"] == "chat"
+    assert data["updates_applied"] is False
+    # Verify query_advisor was called with correct parameters
+    mock_query.assert_called_with(
+        {"calculated_metrics": {}},
+        profile_path="profile.json",
+        papers_path="research/papers.json",
+        session_id="test-session",
+        user_message="Should I sleep earlier?"
+    )
+
+
+@patch("server.reset_session")
+def test_post_chat_reset_endpoint(mock_reset_session):
+    payload = {
+        "session_id": "test-session"
+    }
+    response = client.post("/api/chat/reset", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "success"
+    mock_reset_session.assert_called_with("test-session")
 
