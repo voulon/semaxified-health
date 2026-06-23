@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sleep Quality Advisor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script>
+        if (typeof tailwind !== 'undefined') {
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+                        colors: {
+                            surface: { 950: '#06080f', 900: '#0b0f1a', 800: '#111827', 700: '#1a2035' },
+                            accent: { cyan: '#22d3ee', violet: '#a78bfa', rose: '#fb7185', amber: '#fbbf24', emerald: '#34d399' },
+                        },
+                        animation: {
+                            'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                            'fade-in': 'fadeIn 0.5s ease-out forwards',
+                            'slide-up': 'slideUp 0.4s ease-out forwards',
+                            'glow': 'glow 2s ease-in-out infinite alternate',
+                        },
+                        keyframes: {
+                            fadeIn: { '0%': { opacity: '0' }, '100%': { opacity: '1' } },
+                            slideUp: { '0%': { opacity: '0', transform: 'translateY(20px)' }, '100%': { opacity: '1', transform: 'translateY(0)' } },
+                            glow: { '0%': { boxShadow: '0 0 5px rgba(34, 211, 238, 0.1)' }, '100%': { boxShadow: '0 0 20px rgba(34, 211, 238, 0.15)' } },
+                        },
+                    },
+                },
+            }
+        }
+    </script>
+    <style>
+        * { box-sizing: border-box; }
+        body { background: #06080f; color: #e5e7eb; font-family: 'Inter', system-ui, sans-serif; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0b0f1a; }
+        ::-webkit-scrollbar-thumb { background: #1f2937; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #374151; }
+
+        /* Glass card base */
+        .glass { background: rgba(17, 24, 39, 0.5); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.06); }
+        .glass:hover { border-color: rgba(255,255,255,0.12); background: rgba(17, 24, 39, 0.65); }
+
+        /* Hover lift */
+        .card-lift { transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.3s ease; }
+        .card-lift:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(0,0,0,0.4); }
+
+        /* Radial gauge */
+        .gauge-ring { transition: stroke-dashoffset 1.2s cubic-bezier(0.4, 0, 0.2, 1); }
+
+        /* Stat shimmer loader */
+        .shimmer { background: linear-gradient(90deg, rgba(17,24,39,0.4) 25%, rgba(30,40,60,0.6) 50%, rgba(17,24,39,0.4) 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
+        @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+        /* Research card glow borders */
+        .research-card { position: relative; overflow: hidden; }
+        .research-card::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+            background: linear-gradient(90deg, transparent, var(--glow-color, #22d3ee), transparent);
+            opacity: 0; transition: opacity 0.3s ease;
+        }
+        .research-card:hover::before { opacity: 1; }
+
+        /* Chat styling */
+        .chat-bubble-user { background: linear-gradient(135deg, #1e3a5f, #1a2744); border: 1px solid rgba(59,130,246,0.2); }
+        .chat-bubble-ai { background: linear-gradient(135deg, #1a1f2e, #151a28); border: 1px solid rgba(139,92,246,0.15); }
+
+        /* Button glow */
+        .btn-glow { position: relative; overflow: hidden; }
+        .btn-glow::after {
+            content: ''; position: absolute; inset: 0;
+            background: linear-gradient(135deg, rgba(34,211,238,0.15), rgba(167,139,250,0.15));
+            opacity: 0; transition: opacity 0.3s ease;
+        }
+        .btn-glow:hover::after { opacity: 1; }
+
+        /* Tooltip */
+        [data-tooltip] { position: relative; }
+        [data-tooltip]:hover::after {
+            content: attr(data-tooltip); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+            background: #1f2937; color: #e5e7eb; padding: 6px 12px; border-radius: 6px; font-size: 11px; white-space: nowrap;
+            border: 1px solid rgba(255,255,255,0.1); z-index: 50; pointer-events: none;
+            animation: fadeIn 0.15s ease-out;
+        }
+
+        /* Profile editable field */
+        .editable-field { transition: all 0.2s ease; }
+        .editable-field:hover { background: rgba(34, 211, 238, 0.05); border-color: rgba(34, 211, 238, 0.3); }
+        .editable-field:focus-within { background: rgba(34, 211, 238, 0.08); border-color: rgba(34, 211, 238, 0.5); box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.1); }
+
+        /* Markdown-ish rendering for advisor text */
+        .advisor-text strong { color: #e5e7eb; font-weight: 600; }
+        .advisor-text em { color: #a78bfa; font-style: italic; }
+
+        /* Status dot pulse */
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; }
+        .status-dot.online { background: #34d399; box-shadow: 0 0 6px #34d399; animation: pulse-dot 2s infinite; }
+        .status-dot.offline { background: #ef4444; }
+        @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        /* Smooth section reveals */
+        .section-reveal { opacity: 0; transform: translateY(16px); transition: opacity 0.5s ease, transform 0.5s ease; }
+        .section-reveal.visible { opacity: 1; transform: translateY(0); }
+
+        /* Tab active indicator */
+        .tab-active { border-bottom: 2px solid #22d3ee; color: #22d3ee; }
+
+        /* Progress ring animation */
+        @keyframes progress-ring { 0% { stroke-dashoffset: 283; } }
+    </style>
+</head>
+<body class="antialiased min-h-screen">
+
+<!-- Ambient gradient background -->
+<div class="fixed inset-0 pointer-events-none" style="background: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(34,211,238,0.04), transparent), radial-gradient(ellipse 60% 40% at 80% 80%, rgba(167,139,250,0.03), transparent);"></div>
+
+<div class="relative max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+
+    <!-- ═══════════════ HEADER ═══════════════ -->
+    <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-white/5 pb-6 mb-8">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/20 to-violet-500/20 border border-white/10 flex items-center justify-center text-lg">🌙</div>
+            <div>
+                <h1 class="text-2xl font-extrabold tracking-tight text-white">
+                    Sleep Quality Advisor
+                    <span class="text-[10px] font-bold ml-2 px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 align-middle">PoC</span>
+                </h1>
+                <p class="text-xs text-gray-500 mt-0.5">Grounded in sleep research · Powered by Fitbit + Gemini</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-4">
+            <div id="api-status" class="flex items-center gap-2 text-xs">
+                <div class="status-dot offline" id="status-dot"></div>
+                <span class="text-gray-500" id="status-text">Connecting…</span>
+            </div>
+            <div class="text-right">
+                <span class="text-xs text-gray-600" id="target-date-label"></span>
+            </div>
+        </div>
+    </header>
+
+    <!-- ═══════════════ LOADING SKELETON ═══════════════ -->
+    <div id="loading-skeleton" class="space-y-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div class="glass rounded-xl p-6 h-32 shimmer"></div>
+            <div class="glass rounded-xl p-6 h-32 shimmer"></div>
+            <div class="glass rounded-xl p-6 h-32 shimmer"></div>
+            <div class="glass rounded-xl p-6 h-32 shimmer"></div>
+        </div>
+        <div class="glass rounded-2xl p-6 h-48 shimmer"></div>
+        <div class="glass rounded-2xl p-6 h-64 shimmer"></div>
+    </div>
+
+    <!-- ═══════════════ MAIN CONTENT (hidden until loaded) ═══════════════ -->
+    <div id="main-content" class="hidden space-y-8">
+
+        <!-- ── KPI Cards Row ── -->
+        <!-- Metrics error overlay -->
+        <div id="metrics-error" class="hidden glass rounded-xl p-6 text-center mb-4">
+            <div class="text-rose-400/80 text-sm font-semibold mb-2">⚠ Metrics Unavailable</div>
+            <p class="text-xs text-gray-500" id="metrics-error-msg"></p>
+            <button onclick="fetchMetrics()" class="mt-3 text-xs px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-400 hover:text-white hover:border-white/20 transition-all">
+                Retry
+            </button>
+        </div>
+
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="kpi-grid">
+            <!-- Sleep Regularity Gauge -->
+            <div class="glass rounded-xl p-5 card-lift group">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Sleep Regularity</h3>
+                    <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white/5 text-gray-500" id="sri-quintile">—</span>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="relative w-16 h-16 flex-shrink-0">
+                        <svg viewBox="0 0 100 100" class="w-full h-full -rotate-90">
+                            <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="8"/>
+                            <circle cx="50" cy="50" r="42" fill="none" stroke="url(#sri-grad)" stroke-width="8" stroke-linecap="round"
+                                    stroke-dasharray="264" stroke-dashoffset="264" class="gauge-ring" id="sri-ring"/>
+                            <defs><linearGradient id="sri-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#fbbf24"/><stop offset="100%" stop-color="#f59e0b"/>
+                            </linearGradient></defs>
+                        </svg>
+                        <div class="absolute inset-0 flex items-center justify-center">
+                            <span class="text-sm font-bold text-white" id="sri-value">—</span>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-extrabold text-amber-400" id="sri-display">—</div>
+                        <div class="text-[10px] text-gray-500">of 100</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Target vs Actual -->
+            <div class="glass rounded-xl p-5 card-lift group">
+                <h3 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-3">Target vs. Actual</h3>
+                <div class="text-3xl font-extrabold tracking-tight" id="delta-display">—</div>
+                <div class="flex items-center gap-2 mt-2">
+                    <span class="text-xs text-gray-500">Goal:</span>
+                    <span class="text-xs font-semibold text-white" id="target-hours">—</span>
+                    <span class="text-xs text-gray-600">·</span>
+                    <span class="text-xs text-gray-500">Actual:</span>
+                    <span class="text-xs font-semibold text-white" id="actual-hours">—</span>
+                </div>
+                <div class="w-full bg-white/5 rounded-full h-1.5 mt-3 overflow-hidden">
+                    <div class="h-full rounded-full transition-all duration-1000" id="sleep-fill-bar" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Sleep Debt -->
+            <div class="glass rounded-xl p-5 card-lift group">
+                <h3 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-3">Sleep Debt</h3>
+                <div class="text-3xl font-extrabold tracking-tight" id="debt-display">—</div>
+                <div class="text-xs text-gray-500 mt-2">Rolling Avg: <span class="font-semibold text-white" id="rolling-avg">—</span></div>
+            </div>
+
+            <!-- Activity Fatigue -->
+            <div class="glass rounded-xl p-5 card-lift group">
+                <h3 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-3">Activity Fatigue</h3>
+                <div class="text-3xl font-extrabold text-blue-400 tracking-tight" id="fatigue-display">—</div>
+                <div class="flex items-center gap-2 mt-2 text-xs text-gray-500">
+                    <span id="active-mins">—</span>
+                    <span class="text-gray-700">·</span>
+                    <span id="calories-burned">—</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- ── Sleep Stage Architecture ── -->
+        <section class="glass rounded-2xl p-6 card-lift section-reveal">
+            <h2 class="text-base font-bold text-white mb-5 flex items-center gap-2">
+                <span class="w-1.5 h-5 rounded-full bg-gradient-to-b from-blue-500 to-purple-500 inline-block"></span>
+                Sleep Stage Architecture
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <!-- Deep Sleep -->
+                <div class="bg-white/[0.02] rounded-xl p-5 border border-white/5 hover:border-blue-500/20 transition-all duration-300 group/stage">
+                    <div class="flex justify-between items-center mb-3">
+                        <span class="text-xs font-semibold text-gray-400 group-hover/stage:text-blue-300 transition-colors">Deep Sleep</span>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">≥ <span id="deep-target-pct">—</span>%</span>
+                    </div>
+                    <div class="text-2xl font-bold text-white mb-3" id="deep-ratio">—</div>
+                    <div class="w-full bg-white/5 rounded-full h-2 overflow-hidden">
+                        <div class="bg-gradient-to-r from-blue-600 to-blue-400 h-full rounded-full transition-all duration-1000 ease-out" id="deep-bar" style="width:0%"></div>
+                    </div>
+                    <div class="text-[10px] mt-2 text-gray-500">Δ <span id="deep-delta">—</span></div>
+                </div>
+                <!-- REM Sleep -->
+                <div class="bg-white/[0.02] rounded-xl p-5 border border-white/5 hover:border-purple-500/20 transition-all duration-300 group/stage">
+                    <div class="flex justify-between items-center mb-3">
+                        <span class="text-xs font-semibold text-gray-400 group-hover/stage:text-purple-300 transition-colors">REM Sleep</span>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20">≥ <span id="rem-target-pct">—</span>%</span>
+                    </div>
+                    <div class="text-2xl font-bold text-white mb-3" id="rem-ratio">—</div>
+                    <div class="w-full bg-white/5 rounded-full h-2 overflow-hidden">
+                        <div class="bg-gradient-to-r from-purple-600 to-purple-400 h-full rounded-full transition-all duration-1000 ease-out" id="rem-bar" style="width:0%"></div>
+                    </div>
+                    <div class="text-[10px] mt-2 text-gray-500">Δ <span id="rem-delta">—</span></div>
+                </div>
+                <!-- Awake -->
+                <div class="bg-white/[0.02] rounded-xl p-5 border border-white/5 hover:border-rose-500/20 transition-all duration-300 group/stage">
+                    <div class="flex justify-between items-center mb-3">
+                        <span class="text-xs font-semibold text-gray-400 group-hover/stage:text-rose-300 transition-colors">Awake During Sleep</span>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20">≤ <span id="awake-target-pct">—</span>%</span>
+                    </div>
+                    <div class="text-2xl font-bold text-white mb-3" id="awake-ratio">—</div>
+                    <div class="w-full bg-white/5 rounded-full h-2 overflow-hidden">
+                        <div class="bg-gradient-to-r from-rose-600 to-rose-400 h-full rounded-full transition-all duration-1000 ease-out" id="awake-bar" style="width:0%"></div>
+                    </div>
+                    <div class="text-[10px] mt-2 text-gray-500">Δ <span id="awake-delta">—</span></div>
+                </div>
+            </div>
+            <!-- Stage distribution chart -->
+            <div class="mt-6 bg-white/[0.02] rounded-xl p-4 border border-white/5">
+                <canvas id="stage-chart" height="80"></canvas>
+            </div>
+        </section>
+
+        <!-- ── Research Counterfactuals ── -->
+        <section class="section-reveal">
+            <h2 class="text-base font-bold text-white mb-5 flex items-center gap-2">
+                <span class="w-1.5 h-5 rounded-full bg-gradient-to-b from-cyan-500 to-blue-500 inline-block"></span>
+                Research-Grounded Health Impact
+            </h2>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4" id="research-grid">
+                <!-- Cards injected by JS -->
+            </div>
+        </section>
+
+        <!-- ── Tabs: Advisor / Chat / Profile ── -->
+        <section class="glass rounded-2xl overflow-hidden section-reveal">
+            <div class="flex border-b border-white/5">
+                <button class="tab-btn tab-active px-5 py-3.5 text-xs font-semibold uppercase tracking-wider transition-all duration-200 hover:text-cyan-300" data-tab="advisor">
+                    🤖 Advisor
+                </button>
+                <button class="tab-btn px-5 py-3.5 text-xs font-semibold text-gray-500 uppercase tracking-wider transition-all duration-200 hover:text-cyan-300" data-tab="chat">
+                    💬 Chat
+                </button>
+                <button class="tab-btn px-5 py-3.5 text-xs font-semibold text-gray-500 uppercase tracking-wider transition-all duration-200 hover:text-cyan-300" data-tab="profile">
+                    ⚙️ Profile
+                </button>
+            </div>
+
+            <!-- Advisor Tab -->
+            <div class="tab-panel p-6" id="tab-advisor">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-400 border border-violet-500/20">Gemini Flash</span>
+                        <span class="text-[10px] text-gray-600" id="advice-status"></span>
+                    </div>
+                    <button onclick="fetchAdvice()" class="btn-glow relative text-xs font-semibold px-4 py-2 rounded-lg bg-gradient-to-r from-cyan-500/10 to-violet-500/10 border border-white/10 text-cyan-400 hover:text-white transition-colors" id="advise-btn">
+                        Generate Analysis
+                    </button>
+                </div>
+                <div id="advice-content" class="text-sm text-gray-400 leading-relaxed">
+                    <p class="text-gray-600 italic">Click "Generate Analysis" to get your personalized sleep advice from Gemini.</p>
+                </div>
+            </div>
+
+            <!-- Chat Tab -->
+            <div class="tab-panel hidden" id="tab-chat">
+                <div class="flex flex-col h-[500px]">
+                    <div class="flex-1 overflow-y-auto p-4 space-y-3" id="chat-messages">
+                        <div class="text-center text-xs text-gray-600 py-8">
+                            Start a conversation with your Sleep Advisor.<br>
+                            <span class="text-gray-700">The advisor has full context of your metrics and profile.</span>
+                        </div>
+                    </div>
+                    <div class="border-t border-white/5 p-4">
+                        <div class="flex gap-2">
+                            <input type="text" id="chat-input" placeholder="Ask about your sleep data…"
+                                   class="flex-1 bg-white/5 border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-cyan-500/40 focus:ring-1 focus:ring-cyan-500/20 transition-all"
+                                   onkeydown="if(event.key==='Enter')sendChat()">
+                            <button onclick="sendChat()" class="btn-glow relative px-4 py-2.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 hover:text-white text-sm font-semibold transition-colors" id="chat-send-btn">
+                                Send
+                            </button>
+                        </div>
+                        <div class="flex items-center justify-between mt-2">
+                            <span class="text-[10px] text-gray-700" id="chat-session-label"></span>
+                            <button onclick="resetChat()" class="text-[10px] text-gray-600 hover:text-rose-400 transition-colors">Reset Session</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Profile Tab -->
+            <div class="tab-panel hidden p-6" id="tab-profile">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-sm font-bold text-white">Habit Profile & Constraints</h3>
+                    <button onclick="saveProfile()" class="btn-glow relative text-xs font-semibold px-4 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 hover:text-white transition-colors hidden" id="save-profile-btn">
+                        Save Changes
+                    </button>
+                </div>
+                <div id="profile-content" class="space-y-6">
+                    <p class="text-gray-600 text-sm italic">Loading profile…</p>
+                </div>
+            </div>
+        </section>
+
+    </div><!-- /main-content -->
+
+    <!-- ═══════════════ ERROR TOAST ═══════════════ -->
+    <div id="toast" class="fixed bottom-6 right-6 z-50 hidden">
+        <div class="glass rounded-xl px-5 py-3 border-l-4 border-rose-500 text-sm text-rose-300 max-w-md shadow-2xl">
+            <span id="toast-msg"></span>
+        </div>
+    </div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  CONFIGURATION
+// ═══════════════════════════════════════════════════════════════
+const API = 'http://127.0.0.1:8080';
+let metricsData = null;
+let profileData = null;
+let pendingProfileUpdates = {};
+let chatSessionId = 'session_' + Date.now().toString(36);
+let stageChart = null;
+
+// ═══════════════════════════════════════════════════════════════
+//  UTILITIES
+// ═══════════════════════════════════════════════════════════════
+function $(sel) { return document.querySelector(sel); }
+function $$(sel) { return document.querySelectorAll(sel); }
+
+function showToast(msg, duration = 5000) {
+    $('#toast-msg').textContent = msg;
+    $('#toast').classList.remove('hidden');
+    setTimeout(() => $('#toast').classList.add('hidden'), duration);
+}
+
+function formatDelta(val, unit = 'h', invert = false) {
+    const v = typeof val === 'number' ? val : parseFloat(val);
+    if (isNaN(v)) return { text: '—', color: 'text-gray-500' };
+    const sign = v > 0 ? '+' : '';
+    const isGood = invert ? v > 0 : v <= 0;
+    return {
+        text: `${sign}${v.toFixed(v === Math.floor(v) ? 1 : 2)}${unit}`,
+        color: Math.abs(v) < 0.01 ? 'text-emerald-400' : isGood ? 'text-emerald-400' : 'text-rose-400'
+    };
+}
+
+function pct(ratio) {
+    return (ratio * 100).toFixed(1);
+}
+
+async function apiFetch(path, options = {}) {
+    const res = await fetch(API + path, {
+        headers: { 'Content-Type': 'application/json' },
+        ...options,
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || `API error ${res.status}`);
+    }
+    return res.json();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  HEALTH CHECK
+// ═══════════════════════════════════════════════════════════════
+async function checkHealth() {
+    try {
+        const data = await apiFetch('/api/health');
+        $('#status-dot').classList.remove('offline');
+        $('#status-dot').classList.add('online');
+        $('#status-text').textContent = 'API Connected';
+        $('#status-text').classList.replace('text-gray-500', 'text-emerald-400');
+        return true;
+    } catch {
+        $('#status-dot').classList.remove('online');
+        $('#status-dot').classList.add('offline');
+        $('#status-text').textContent = 'API Offline';
+        $('#status-text').classList.replace('text-emerald-400', 'text-gray-500');
+        return false;
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  FETCH & RENDER METRICS
+// ═══════════════════════════════════════════════════════════════
+async function fetchMetrics() {
+    try {
+        $('#metrics-error').classList.add('hidden');
+        metricsData = await apiFetch('/api/metrics?days=7');
+        renderMetrics(metricsData);
+    } catch (e) {
+        showToast('Failed to load metrics: ' + e.message, 8000);
+        // Show the error banner; keep the KPI grid intact
+        $('#metrics-error-msg').textContent = e.message;
+        $('#metrics-error').classList.remove('hidden');
+    }
+}
+
+function renderMetrics(m) {
+    const t = m.target_date_metrics;
+    const s = m.sleep_stages;
+    const d = m.deterministic_indicators;
+    const r = m.calculated_research_statistics;
+
+    // Date
+    $('#target-date-label').textContent = t.date;
+
+    // ── KPI Cards ──
+    // SRI Gauge
+    const sriVal = t.sleep_regularity_index_proxy;
+    $('#sri-display').textContent = sriVal.toFixed(1);
+    $('#sri-value').textContent = Math.round(sriVal);
+    const sriPct = Math.min(sriVal / 100, 1);
+    const circumference = 2 * Math.PI * 42; // ≈264
+    setTimeout(() => {
+        document.getElementById('sri-ring').style.strokeDashoffset = circumference * (1 - sriPct);
+    }, 100);
+    if (r.windred_2024_mortality) {
+        $('#sri-quintile').textContent = r.windred_2024_mortality.sri_quintile;
+    }
+
+    // Target Delta
+    const delta = formatDelta(t.duration_delta_hours);
+    const deltaEl = $('#delta-display');
+    deltaEl.textContent = delta.text;
+    deltaEl.className = `text-3xl font-extrabold tracking-tight ${delta.color}`;
+    $('#target-hours').textContent = t.dynamic_target_hours.toFixed(1) + 'h';
+    $('#actual-hours').textContent = t.actual_asleep_hours.toFixed(2) + 'h';
+    const fillPct = Math.min((t.actual_asleep_hours / t.dynamic_target_hours) * 100, 100);
+    const fillBar = $('#sleep-fill-bar');
+    fillBar.style.width = fillPct + '%';
+    fillBar.classList.add(fillPct >= 90 ? 'bg-emerald-500' : fillPct >= 70 ? 'bg-amber-500' : 'bg-rose-500');
+
+    // Sleep Debt
+    const debtVal = d.accumulated_sleep_debt_hours;
+    const debtFmt = formatDelta(debtVal);
+    const debtEl = $('#debt-display');
+    debtEl.textContent = debtVal.toFixed(1) + 'h';
+    debtEl.className = `text-3xl font-extrabold tracking-tight ${debtVal > 2 ? 'text-rose-400' : debtVal > 0.5 ? 'text-amber-400' : 'text-emerald-400'}`;
+    $('#rolling-avg').textContent = d.rolling_average_sleep_hours.toFixed(2) + 'h';
+
+    // Activity Fatigue
+    $('#fatigue-display').textContent = '+' + d.activity_fatigue_extension_hours.toFixed(1) + 'h';
+    $('#active-mins').textContent = d.prior_day_active_minutes.toFixed(0) + ' min';
+    $('#calories-burned').textContent = d.prior_day_calories_burned.toFixed(0) + ' kcal';
+
+    // ── Sleep Stages ──
+    const deepPct = pct(s.deep_sleep_ratio);
+    const remPct = pct(s.rem_sleep_ratio);
+    const awakePct = pct(s.awake_ratio);
+    $('#deep-ratio').textContent = deepPct + '%';
+    $('#rem-ratio').textContent = remPct + '%';
+    $('#awake-ratio').textContent = awakePct + '%';
+    $('#deep-target-pct').textContent = pct(s.deep_sleep_ratio_target);
+    $('#rem-target-pct').textContent = pct(s.rem_sleep_ratio_target);
+    $('#awake-target-pct').textContent = pct(s.awake_ratio_target);
+
+    // Stage bars (ratio of actual to target, capped at 100%)
+    setTimeout(() => {
+        $('#deep-bar').style.width = Math.min((s.deep_sleep_ratio / s.deep_sleep_ratio_target) * 100, 100) + '%';
+        $('#rem-bar').style.width = Math.min((s.rem_sleep_ratio / s.rem_sleep_ratio_target) * 100, 100) + '%';
+        $('#awake-bar').style.width = Math.min((s.awake_ratio / s.awake_ratio_target) * 100, 100) + '%';
+    }, 200);
+
+    // Deltas
+    const deepDelta = formatDelta(s.deep_sleep_delta * 100, '%');
+    const remDelta = formatDelta(s.rem_sleep_delta * 100, '%');
+    const awakeDelta = formatDelta(s.awake_ratio_delta * 100, '%', true);
+    $('#deep-delta').innerHTML = `<span class="${deepDelta.color}">${deepDelta.text}</span>`;
+    $('#rem-delta').innerHTML = `<span class="${remDelta.color}">${remDelta.text}</span>`;
+    $('#awake-delta').innerHTML = `<span class="${awakeDelta.color}">${awakeDelta.text}</span>`;
+
+    // ── Stage Chart ──
+    renderStageChart(s);
+
+    // ── Research Cards ──
+    renderResearch(r);
+
+}
+
+function renderStageChart(s) {
+    if (typeof Chart === 'undefined') return; // Chart.js not loaded
+    const ctx = document.getElementById('stage-chart').getContext('2d');
+    const deepPct = parseFloat(pct(s.deep_sleep_ratio));
+    const remPct = parseFloat(pct(s.rem_sleep_ratio));
+    const awakePct = parseFloat(pct(s.awake_ratio));
+    const lightPct = Math.max(0, 100 - deepPct - remPct - awakePct);
+
+    if (stageChart) stageChart.destroy();
+
+    stageChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: ['Sleep Stage Distribution'],
+            datasets: [
+                { label: 'Deep', data: [deepPct], backgroundColor: 'rgba(59,130,246,0.7)', borderRadius: 4 },
+                { label: 'REM', data: [remPct], backgroundColor: 'rgba(139,92,246,0.7)', borderRadius: 4 },
+                { label: 'Light', data: [lightPct], backgroundColor: 'rgba(107,114,128,0.4)', borderRadius: 4 },
+                { label: 'Awake', data: [awakePct], backgroundColor: 'rgba(251,113,133,0.7)', borderRadius: 4 },
+            ],
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'bottom', labels: { color: '#9ca3af', font: { size: 11 }, padding: 20, usePointStyle: true, pointStyle: 'rectRounded' } },
+                tooltip: {
+                    backgroundColor: '#1f2937', titleColor: '#e5e7eb', bodyColor: '#9ca3af', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1,
+                    callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.raw.toFixed(1)}%` }
+                }
+            },
+            scales: {
+                x: { stacked: true, max: 100, grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#6b7280', callback: v => v + '%' } },
+                y: { stacked: true, display: false }
+            },
+        }
+    });
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  RESEARCH CARDS
+// ═══════════════════════════════════════════════════════════════
+function renderResearch(r) {
+    const grid = $('#research-grid');
+    grid.innerHTML = '';
+
+    const cards = [
+        {
+            key: 'windred_2024_mortality',
+            icon: '🫀', label: 'Cardiovascular & Mortality Risk', color: 'rose',
+            title: 'Sleep Regularity & Longevity',
+            citation: 'Windred et al. 2024 (SLEEP)',
+            description: 'Higher day-to-day bedtime/waketime regularity correlates with significantly increased longevity and reduced cardiometabolic strain.',
+            stats: d => [
+                { label: 'All-Cause Mortality', value: d.all_cause_mortality_reduction, color: 'text-emerald-400' },
+                { label: 'Cardiometabolic Risk', value: d.cardiometabolic_mortality_reduction, color: 'text-emerald-400' },
+                { label: 'Optimal Comparison', value: d.optimal_sri_comparison_benefit, color: 'text-gray-500', italic: true },
+            ]
+        },
+        {
+            key: 'van_dongen_2003_cognitive',
+            icon: '🧠', label: 'Cognitive Performance', color: 'amber',
+            title: 'Attention Lapses & Vigilance',
+            citation: 'Van Dongen et al. 2003 (SLEEP)',
+            description: 'Cumulative sleep debt produces near-linear increases in PVT attention lapses, equivalent to days of total sleep deprivation.',
+            stats: d => [
+                { label: 'Predicted Lapses', value: d.predicted_pvt_lapses.toFixed(1), color: d.increase_in_lapses > 1 ? 'text-rose-400' : 'text-amber-400' },
+                { label: 'Increase', value: '+' + d.increase_in_lapses.toFixed(1) + ' lapses', color: 'text-rose-400' },
+                { label: 'TSD Equivalent', value: d.tsd_equivalent_deprivation_days.toFixed(1) + ' days', color: 'text-gray-500', italic: true },
+            ]
+        },
+        {
+            key: 'nedeltcheva_2010_body_composition',
+            icon: '💪', label: 'Body Composition & Fat Loss', color: 'blue',
+            title: 'Dietary Energy Partitioning',
+            citation: 'Nedeltcheva et al. 2010 (Ann. Intern. Med.)',
+            description: 'Sleep restriction under calorie deficits redirects weight loss from fat tissue to lean muscle tissue.',
+            stats: d => [
+                { label: 'Fat Loss Efficiency', value: d.fat_loss_efficiency_percent.toFixed(1) + '%', color: d.fat_loss_efficiency_percent > 80 ? 'text-emerald-400' : 'text-rose-400' },
+                { label: 'Muscle Loss Rate', value: d.muscle_loss_penalty_multiplier.toFixed(2) + '× penalty', color: d.muscle_loss_penalty_multiplier > 1.2 ? 'text-rose-400' : 'text-amber-400' },
+                { label: 'Optimal Path', value: d.optimal_benefit_statement, color: 'text-gray-500', italic: true },
+            ]
+        },
+        {
+            key: 'leproult_2011_endocrine',
+            icon: '⚗️', label: 'Hormonal & Endocrine', color: 'violet',
+            title: 'Testosterone & Hormonal Balance',
+            citation: 'Leproult & Van Cauter 2011 (JAMA)',
+            description: 'Restricting sleep to ≤5.5h for 5+ days leads to significant testosterone drops, mimicking rapid physiological aging.',
+            stats: d => [
+                { label: 'Prediction', value: d.testosterone_drop_prediction, color: d.testosterone_drop_prediction.includes('Negligible') ? 'text-emerald-400' : 'text-rose-400' },
+                { label: 'Aging Equivalence', value: d.aging_equivalence, color: 'text-gray-400' },
+            ]
+        },
+        {
+            key: 'prather_2015_immune',
+            icon: '🛡️', label: 'Immune Resistance', color: 'emerald',
+            title: 'Viral Susceptibility',
+            citation: 'Prather et al. 2015 (SLEEP)',
+            description: 'Sleeping less than 6 hours dramatically increases susceptibility to viral infection compared to sleeping 7+ hours.',
+            stats: d => [
+                { label: 'Susceptibility', value: d.viral_susceptibility_multiplier.toFixed(1) + '×', color: d.viral_susceptibility_multiplier > 1.5 ? 'text-rose-400' : 'text-emerald-400' },
+                { label: 'Risk Increase', value: '+' + d.infection_risk_increase_percent.toFixed(0) + '%', color: d.infection_risk_increase_percent > 10 ? 'text-rose-400' : 'text-emerald-400' },
+            ]
+        },
+        {
+            key: 'mah_2011_athletic',
+            icon: '🏃', label: 'Athletic Performance', color: 'cyan',
+            title: 'Motor Skills & Sprint Speed',
+            citation: 'Mah et al. 2011 (SLEEP)',
+            description: 'Extended sleep improves fine motor accuracy and sprint times in athletes.',
+            stats: d => [
+                { label: 'Motor Accuracy Boost', value: '+' + d.predicted_fine_motor_accuracy_boost_percent.toFixed(1) + '%', color: d.predicted_fine_motor_accuracy_boost_percent > 0 ? 'text-emerald-400' : 'text-gray-500' },
+                { label: 'Sprint Speed Boost', value: '+' + d.predicted_sprint_speed_boost_percent.toFixed(1) + '%', color: d.predicted_sprint_speed_boost_percent > 0 ? 'text-emerald-400' : 'text-gray-500' },
+            ]
+        },
+    ];
+
+    const colorMap = {
+        rose: { glow: '#fb7185', border: 'border-rose-500/10', hoverBorder: 'hover:border-rose-500/30', badge: 'bg-rose-500/10 text-rose-400 border-rose-500/20' },
+        amber: { glow: '#fbbf24', border: 'border-amber-500/10', hoverBorder: 'hover:border-amber-500/30', badge: 'bg-amber-500/10 text-amber-400 border-amber-500/20' },
+        blue: { glow: '#60a5fa', border: 'border-blue-500/10', hoverBorder: 'hover:border-blue-500/30', badge: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
+        violet: { glow: '#a78bfa', border: 'border-violet-500/10', hoverBorder: 'hover:border-violet-500/30', badge: 'bg-violet-500/10 text-violet-400 border-violet-500/20' },
+        emerald: { glow: '#34d399', border: 'border-emerald-500/10', hoverBorder: 'hover:border-emerald-500/30', badge: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
+        cyan: { glow: '#22d3ee', border: 'border-cyan-500/10', hoverBorder: 'hover:border-cyan-500/30', badge: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' },
+    };
+
+    cards.forEach(card => {
+        const data = r[card.key];
+        if (!data) return;
+        const c = colorMap[card.color];
+        const statsHtml = card.stats(data).map(s =>
+            `<div class="flex items-baseline justify-between gap-2 py-1.5 ${s.italic ? 'border-t border-white/5 mt-1 pt-2' : ''}">
+                <span class="text-[10px] text-gray-500 uppercase tracking-wider">${s.label}</span>
+                <span class="text-xs font-semibold ${s.color} ${s.italic ? 'italic text-[10px]' : ''} text-right max-w-[60%]">${s.value}</span>
+            </div>`
+        ).join('');
+
+        grid.innerHTML += `
+        <div class="research-card glass rounded-xl card-lift ${c.border} ${c.hoverBorder} transition-all duration-300 overflow-hidden" style="--glow-color: ${c.glow}">
+            <div class="p-5">
+                <div class="flex items-start gap-3 mb-3">
+                    <span class="text-lg mt-0.5">${card.icon}</span>
+                    <div class="flex-1 min-w-0">
+                        <span class="text-[10px] px-2 py-0.5 rounded-full ${c.badge} border font-semibold">${card.label}</span>
+                        <h3 class="text-sm font-bold text-white mt-2">${card.title}</h3>
+                        <p class="text-[11px] text-gray-500 mt-1 leading-relaxed">${card.description}</p>
+                        <p class="text-[10px] text-gray-600 mt-1 italic">${card.citation}</p>
+                    </div>
+                </div>
+                <div class="bg-black/20 rounded-lg p-3 border border-white/5 mt-3">
+                    ${statsHtml}
+                </div>
+            </div>
+        </div>`;
+    });
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  TABS
+// ═══════════════════════════════════════════════════════════════
+$$('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        $$('.tab-btn').forEach(b => { b.classList.remove('tab-active'); b.classList.add('text-gray-500'); });
+        btn.classList.add('tab-active');
+        btn.classList.remove('text-gray-500');
+        $$('.tab-panel').forEach(p => p.classList.add('hidden'));
+        $(`#tab-${btn.dataset.tab}`).classList.remove('hidden');
+    });
+});
+
+// ═══════════════════════════════════════════════════════════════
+//  ADVISOR
+// ═══════════════════════════════════════════════════════════════
+async function fetchAdvice() {
+    const btn = $('#advise-btn');
+    btn.disabled = true;
+    btn.textContent = 'Generating…';
+    $('#advice-status').textContent = 'Querying Gemini…';
+    $('#advice-content').innerHTML = '<div class="shimmer rounded-lg h-32"></div>';
+
+    try {
+        const data = await apiFetch('/api/advise', {
+            method: 'POST',
+            body: JSON.stringify({ session_id: chatSessionId }),
+        });
+
+        // Render advice text with basic formatting
+        const formattedAdvice = formatAdviceText(data.advice);
+        $('#advice-content').innerHTML = formattedAdvice;
+        $('#advice-status').textContent = data.updates_applied ? '✅ Profile updated by advisor' : '';
+
+        // If metrics came back, update them
+        if (data.metrics) {
+            metricsData = data.metrics;
+            renderMetrics(metricsData);
+        }
+        // If profile came back, update it
+        if (data.current_profile) {
+            profileData = data.current_profile;
+            renderProfile(profileData);
+        }
+    } catch (e) {
+        showToast('Advisor error: ' + e.message);
+        $('#advice-content').innerHTML = `<p class="text-rose-400/80 text-sm">${e.message}</p>`;
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Generate Analysis';
+        $('#advice-status').textContent = '';
+    }
+}
+
+function formatAdviceText(text) {
+    if (!text) return '<p class="text-gray-600 italic">No advice received.</p>';
+    // Convert markdown-like formatting
+    let html = text
+        .replace(/\*\*(.*?)\*\*/g, '<strong class="text-white">$1</strong>')
+        .replace(/\*(.*?)\*/g, '<em class="text-violet-300">$1</em>')
+        .replace(/^### (.+)$/gm, '<h4 class="text-sm font-bold text-cyan-400 mt-5 mb-2">$1</h4>')
+        .replace(/^## (.+)$/gm, '<h3 class="text-base font-bold text-white mt-6 mb-3">$1</h3>')
+        .replace(/^• (.+)$/gm, '<div class="flex gap-2 my-1.5"><span class="text-cyan-500/60 mt-0.5 flex-shrink-0">▸</span><span>$1</span></div>')
+        .replace(/^- (.+)$/gm, '<div class="flex gap-2 my-1.5"><span class="text-cyan-500/60 mt-0.5 flex-shrink-0">▸</span><span>$1</span></div>')
+        .replace(/\n{2,}/g, '</p><p class="mt-3">')
+        .replace(/\n/g, '<br>');
+    return `<div class="advisor-text text-sm text-gray-300 leading-relaxed"><p>${html}</p></div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  CHAT
+// ═══════════════════════════════════════════════════════════════
+$('#chat-session-label').textContent = 'Session: ' + chatSessionId;
+
+async function sendChat() {
+    const input = $('#chat-input');
+    const msg = input.value.trim();
+    if (!msg) return;
+
+    input.value = '';
+    const btn = $('#chat-send-btn');
+    btn.disabled = true;
+    btn.textContent = '…';
+
+    // Add user bubble
+    addChatBubble(msg, 'user');
+
+    // Add typing indicator
+    const typingEl = addChatBubble('', 'ai-typing');
+
+    try {
+        const data = await apiFetch('/api/chat', {
+            method: 'POST',
+            body: JSON.stringify({
+                session_id: chatSessionId,
+                message: msg,
+            }),
+        });
+
+        // Remove typing indicator
+        typingEl.remove();
+
+        // Add AI response
+        addChatBubble(data.advice, 'ai');
+
+        if (data.updates_applied) {
+            addChatBubble('✅ Profile has been updated based on this conversation.', 'system');
+        }
+        if (data.current_profile) {
+            profileData = data.current_profile;
+            renderProfile(profileData);
+        }
+    } catch (e) {
+        typingEl.remove();
+        addChatBubble('Error: ' + e.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send';
+    }
+}
+
+function addChatBubble(text, type) {
+    const container = $('#chat-messages');
+    // Remove the initial placeholder
+    const placeholder = container.querySelector('.text-center');
+    if (placeholder) placeholder.remove();
+
+    const bubble = document.createElement('div');
+
+    if (type === 'user') {
+        bubble.className = 'chat-bubble-user rounded-xl px-4 py-3 ml-auto max-w-[80%] text-sm text-gray-200 animate-slide-up';
+        bubble.textContent = text;
+    } else if (type === 'ai') {
+        bubble.className = 'chat-bubble-ai rounded-xl px-4 py-3 mr-auto max-w-[85%] text-sm animate-slide-up';
+        bubble.innerHTML = formatAdviceText(text);
+    } else if (type === 'ai-typing') {
+        bubble.className = 'chat-bubble-ai rounded-xl px-4 py-3 mr-auto max-w-[60%] text-sm text-gray-500 animate-pulse';
+        bubble.innerHTML = '<div class="flex gap-1.5 items-center h-5"><div class="w-1.5 h-1.5 bg-gray-500 rounded-full animate-bounce" style="animation-delay:0ms"></div><div class="w-1.5 h-1.5 bg-gray-500 rounded-full animate-bounce" style="animation-delay:150ms"></div><div class="w-1.5 h-1.5 bg-gray-500 rounded-full animate-bounce" style="animation-delay:300ms"></div></div>';
+    } else if (type === 'system') {
+        bubble.className = 'text-center text-[10px] text-emerald-500/60 py-1 animate-fade-in';
+        bubble.textContent = text;
+    } else if (type === 'error') {
+        bubble.className = 'text-center text-[10px] text-rose-400/80 py-1 animate-fade-in';
+        bubble.textContent = text;
+    }
+
+    container.appendChild(bubble);
+    container.scrollTop = container.scrollHeight;
+    return bubble;
+}
+
+async function resetChat() {
+    try {
+        await apiFetch('/api/chat/reset', {
+            method: 'POST',
+            body: JSON.stringify({ session_id: chatSessionId }),
+        });
+        chatSessionId = 'session_' + Date.now().toString(36);
+        $('#chat-session-label').textContent = 'Session: ' + chatSessionId;
+        $('#chat-messages').innerHTML = `
+            <div class="text-center text-xs text-gray-600 py-8">
+                Session reset. Start a new conversation.<br>
+                <span class="text-gray-700">The advisor has full context of your metrics and profile.</span>
+            </div>`;
+    } catch (e) {
+        showToast('Reset error: ' + e.message);
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  PROFILE
+// ═══════════════════════════════════════════════════════════════
+async function fetchProfile() {
+    try {
+        profileData = await apiFetch('/api/profile');
+        renderProfile(profileData);
+    } catch (e) {
+        showToast('Failed to load profile: ' + e.message);
+    }
+}
+
+function renderProfile(p) {
+    const container = $('#profile-content');
+    pendingProfileUpdates = {};
+    $('#save-profile-btn').classList.add('hidden');
+
+    container.innerHTML = `
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Constraints -->
+        <div class="space-y-3">
+            <h4 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-3">Schedule Constraints</h4>
+            ${profileField('Weekday Wakeup', p.user_constraints.weekday_wakeup_time, 'user_constraints.weekday_wakeup_time', 'time')}
+            ${profileField('Weekend Wakeup', p.user_constraints.weekend_wakeup_time, 'user_constraints.weekend_wakeup_time', 'time')}
+            ${profileField('Earliest Bedtime', p.user_constraints.earliest_bedtime, 'user_constraints.earliest_bedtime', 'time')}
+            ${profileField('Latest Bedtime', p.user_constraints.latest_bedtime, 'user_constraints.latest_bedtime', 'time')}
+        </div>
+
+        <!-- Goals -->
+        <div class="space-y-3">
+            <h4 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-3">Habit Goals</h4>
+            ${profileField('Target SRI', p.active_habit_goals.target_sleep_regularity_index, 'active_habit_goals.target_sleep_regularity_index', 'number')}
+            ${profileSelect('Extension Strategy', p.active_habit_goals.sleep_extension_strategy, 'active_habit_goals.sleep_extension_strategy', ['gradual', 'intensive', 'aggressive'])}
+            ${profileToggle('Weekend Catchup', p.active_habit_goals.weekend_catchup_allowed, 'active_habit_goals.weekend_catchup_allowed')}
+        </div>
+    </div>
+
+    <!-- Preferences -->
+    <div class="mt-6">
+        <h4 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-3">Preferences & Notes</h4>
+        <div class="space-y-2">
+            ${(p.user_preferences || []).map((pref, i) => `
+                <div class="flex items-start gap-2 bg-white/[0.02] rounded-lg p-3 border border-white/5 hover:border-white/10 transition-colors group">
+                    <span class="text-[10px] text-gray-600 mt-0.5">▸</span>
+                    <span class="text-xs text-gray-400 group-hover:text-gray-300 transition-colors">${pref}</span>
+                </div>
+            `).join('')}
+        </div>
+    </div>
+
+    <!-- Active Decisions -->
+    ${(p.active_decisions && p.active_decisions.length > 0) ? `
+    <div class="mt-6">
+        <h4 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-3">Active Decisions</h4>
+        <div class="space-y-2">
+            ${p.active_decisions.map(d => `
+                <div class="bg-violet-500/5 rounded-lg p-3 border border-violet-500/10 text-xs text-violet-300">${d}</div>
+            `).join('')}
+        </div>
+    </div>` : ''}
+    `;
+
+    // Bind change listeners
+    container.querySelectorAll('[data-field]').forEach(el => {
+        el.addEventListener('change', (e) => onProfileFieldChange(e.target));
+        el.addEventListener('input', (e) => {
+            if (e.target.type === 'number') onProfileFieldChange(e.target);
+        });
+    });
+}
+
+function profileField(label, value, path, type) {
+    const inputType = type === 'time' ? 'time' : 'number';
+    const step = type === 'number' ? 'step="0.1"' : '';
+    return `
+    <div class="editable-field flex items-center justify-between rounded-lg px-3 py-2.5 border border-white/5 gap-3">
+        <label class="text-xs text-gray-400 whitespace-nowrap">${label}</label>
+        <input type="${inputType}" value="${value}" data-field="${path}" ${step}
+               class="bg-transparent text-right text-sm font-semibold text-white w-24 focus:outline-none">
+    </div>`;
+}
+
+function profileSelect(label, value, path, options) {
+    const opts = options.map(o => `<option value="${o}" ${o === value ? 'selected' : ''} class="bg-gray-900">${o}</option>`).join('');
+    return `
+    <div class="editable-field flex items-center justify-between rounded-lg px-3 py-2.5 border border-white/5 gap-3">
+        <label class="text-xs text-gray-400 whitespace-nowrap">${label}</label>
+        <select data-field="${path}" class="bg-transparent text-right text-sm font-semibold text-white focus:outline-none cursor-pointer appearance-none">
+            ${opts}
+        </select>
+    </div>`;
+}
+
+function profileToggle(label, value, path) {
+    return `
+    <div class="editable-field flex items-center justify-between rounded-lg px-3 py-2.5 border border-white/5 gap-3">
+        <label class="text-xs text-gray-400 whitespace-nowrap">${label}</label>
+        <button data-field="${path}" data-type="toggle" data-value="${value}"
+                onclick="toggleProfileBool(this)"
+                class="w-10 h-5 rounded-full relative transition-colors ${value ? 'bg-cyan-500/30' : 'bg-white/10'}">
+            <div class="absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${value ? 'left-[22px]' : 'left-0.5'}"></div>
+        </button>
+    </div>`;
+}
+
+function toggleProfileBool(el) {
+    const current = el.dataset.value === 'true';
+    const next = !current;
+    el.dataset.value = next;
+    el.className = `w-10 h-5 rounded-full relative transition-colors ${next ? 'bg-cyan-500/30' : 'bg-white/10'}`;
+    el.querySelector('div').className = `absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${next ? 'left-[22px]' : 'left-0.5'}`;
+    onProfileFieldChange(el);
+}
+
+function onProfileFieldChange(el) {
+    const path = el.dataset.field;
+    let value;
+    if (el.dataset.type === 'toggle') {
+        value = el.dataset.value === 'true';
+    } else if (el.type === 'number') {
+        value = parseFloat(el.value);
+    } else {
+        value = el.value;
+    }
+
+    // Build nested update object
+    const parts = path.split('.');
+    let obj = pendingProfileUpdates;
+    for (let i = 0; i < parts.length - 1; i++) {
+        obj[parts[i]] = obj[parts[i]] || {};
+        obj = obj[parts[i]];
+    }
+    obj[parts[parts.length - 1]] = value;
+
+    $('#save-profile-btn').classList.remove('hidden');
+}
+
+async function saveProfile() {
+    const btn = $('#save-profile-btn');
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+
+    try {
+        profileData = await apiFetch('/api/profile', {
+            method: 'POST',
+            body: JSON.stringify({ updates: pendingProfileUpdates }),
+        });
+        renderProfile(profileData);
+        showToast('Profile saved successfully ✓');
+        // Re-hide save btn
+        btn.classList.add('hidden');
+    } catch (e) {
+        showToast('Save error: ' + e.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save Changes';
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════════════
+async function init() {
+    const healthy = await checkHealth();
+    if (healthy) {
+        // Fetch metrics and profile in parallel — each handles its own errors
+        await Promise.allSettled([fetchMetrics(), fetchProfile()]);
+    } else {
+        showToast('Cannot connect to API at ' + API + '. Please ensure the backend is running.', 10000);
+    }
+    // Always reveal the main UI (even if some data failed)
+    $('#loading-skeleton').classList.add('hidden');
+    $('#main-content').classList.remove('hidden');
+    requestAnimationFrame(() => {
+        $$('.section-reveal').forEach((el, i) => {
+            setTimeout(() => el.classList.add('visible'), i * 120);
+        });
+    });
+}
+
+init();
+
+// Periodic health check
+setInterval(checkHealth, 30000);
+</script>
+</body>
+</html>
