@@ -1,0 +1,18 @@
+{
+  "user_constraints": {
+    "weekday_wakeup_time": "07:30",
+    "weekend_wakeup_time": "09:00",
+    "earliest_bedtime": "22:00",
+    "latest_bedtime": "01:00"
+  },
+  "active_habit_goals": {
+    "target_sleep_regularity_index": 80.0,
+    "sleep_extension_strategy": "gradual",
+    "weekend_catchup_allowed": true
+  },
+  "user_preferences": [
+    "Prefers not to have sleep recommendations exceeding 8.5 hours unless extreme activity fatigue is recorded.",
+    "Has family commitments on Friday evenings making bedtime before 23:30 difficult."
+  ],
+  "active_decisions": []
+}
