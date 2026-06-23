@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-[#080B11] text-slate-100">
+<head>
+  <script>
+    window.__errors = [];
+    window.onerror = function(message, source, lineno, colno, error) {
+      window.__errors.push({ type: 'error', message, source, lineno, colno, stack: error?.stack });
+    };
+    window.onunhandledrejection = function(event) {
+      window.__errors.push({ type: 'rejection', reason: String(event.reason?.message || event.reason), stack: event.reason?.stack });
+    };
+  </script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SomnoSight AI - Sleep Quality Advisor</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Outfit', 'sans-serif'],
+          },
+          colors: {
+            darkbg: '#080B11',
+            glass: 'rgba(22, 28, 44, 0.7)',
+            glassBorder: 'rgba(255, 255, 255, 0.08)',
+          }
+        }
+      }
+    }
+  </script>
+  <!-- Google Fonts (Outfit) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- ApexCharts for modern charts -->
+  <script src="apexcharts.js"></script>
+  <!-- Lucide Icons -->
+  <script src="lucide.js"></script>
+  <!-- Custom Scrollbar & Animations -->
+  <style>
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #080B11;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+    /* Pulsing animations */
+    @keyframes pulse-glowing {
+      0%, 100% { box-shadow: 0 0 15px rgba(99, 102, 241, 0.2); }
+      50% { box-shadow: 0 0 25px rgba(99, 102, 241, 0.4); }
+    }
+    .glow-pulse {
+      animation: pulse-glowing 3s infinite;
+    }
+    /* Hide scrollbar utility */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="h-full flex flex-col antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+  <!-- Glowing Background Accents -->
+  <div class="fixed inset-0 overflow-hidden pointer-events-none z-0">
+    <div class="absolute -top-[40%] -left-[20%] w-[80vw] h-[80vw] rounded-full bg-indigo-900/10 blur-[120px]"></div>
+    <div class="absolute -bottom-[30%] -right-[10%] w-[60vw] h-[60vw] rounded-full bg-emerald-900/10 blur-[120px]"></div>
+    <div class="absolute top-[40%] left-[50%] -translate-x-1/2 w-[50vw] h-[50vw] rounded-full bg-violet-900/5 blur-[120px]"></div>
+  </div>
+
+  <div class="relative z-10 flex flex-col h-full overflow-hidden">
+    <!-- Navbar -->
+    <header class="border-b border-glassBorder bg-darkbg/80 backdrop-blur-md px-6 py-4 flex items-center justify-between shrink-0">
+      <div class="flex items-center space-x-3">
+        <div class="p-2.5 bg-indigo-500/10 rounded-xl border border-indigo-500/30 text-indigo-400">
+          <i data-lucide="moon-star" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight bg-gradient-to-r from-indigo-200 via-violet-200 to-indigo-100 bg-clip-text text-transparent">SomnoSight AI</h1>
+          <p class="text-xs text-slate-400 font-medium">Sleep Quality Advisor</p>
+        </div>
+      </div>
+
+      <!-- Controls & Health Indicator -->
+      <div class="flex items-center space-x-4">
+        <!-- Live API Status -->
+        <div class="flex items-center bg-[#161C2C]/60 px-3 py-1.5 rounded-lg border border-glassBorder text-xs space-x-2">
+          <span id="api-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
+          <span id="api-status-text" class="text-slate-300 font-medium">Checking Backend...</span>
+        </div>
+
+        <!-- Demo Mode Toggle -->
+        <div class="flex items-center bg-[#161C2C]/60 px-3.5 py-1.5 rounded-lg border border-glassBorder space-x-3">
+          <span class="text-xs text-slate-300 font-semibold uppercase tracking-wider">Demo Mode</span>
+          <button id="demo-mode-toggle" class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none bg-slate-700">
+            <span id="demo-mode-slider" class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out translate-x-0"></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 flex overflow-hidden min-h-0">
+      <!-- Left Sidebar: Menu / Navigation -->
+      <nav class="w-64 border-r border-glassBorder bg-darkbg/40 p-4 flex flex-col justify-between shrink-0 hidden md:flex">
+        <div class="space-y-1">
+          <button data-tab="dashboard" class="w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 active-tab-btn">
+            <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+            <span>Overview Dashboard</span>
+          </button>
+          <button data-tab="research" class="w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 text-slate-400 hover:text-slate-200 hover:bg-[#161C2C]/50">
+            <i data-lucide="microscope" class="w-4 h-4"></i>
+            <span>Research Dossier</span>
+          </button>
+          <button data-tab="chat" class="w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 text-slate-400 hover:text-slate-200 hover:bg-[#161C2C]/50 relative">
+            <i data-lucide="message-square-code" class="w-4 h-4"></i>
+            <span>AI Sleep Advisor</span>
+            <span id="chat-badge" class="absolute right-3 top-3.5 w-2 h-2 rounded-full bg-indigo-400 hidden"></span>
+          </button>
+          <button data-tab="profile" class="w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 text-slate-400 hover:text-slate-200 hover:bg-[#161C2C]/50">
+            <i data-lucide="sliders" class="w-4 h-4"></i>
+            <span>Profile & Habits</span>
+          </button>
+        </div>
+
+        <div class="p-4 bg-[#161C2C]/30 rounded-xl border border-glassBorder text-center">
+          <p class="text-xs text-slate-400 font-medium">Target Wakeup (W/D)</p>
+          <p id="nav-wakeup-time" class="text-lg font-bold text-slate-200 mt-0.5">--:--</p>
+        </div>
+      </nav>
+
+      <!-- Content Container -->
+      <div class="flex-1 flex flex-col overflow-hidden min-h-0 bg-darkbg/20">
+        <!-- Mobile Navigation Strip -->
+        <div class="md:hidden flex border-b border-glassBorder bg-darkbg/40 p-2 overflow-x-auto justify-around text-slate-400 shrink-0">
+          <button data-tab="dashboard" class="flex flex-col items-center p-2 text-indigo-400 text-xs">
+            <i data-lucide="layout-dashboard" class="w-5 h-5 mb-1"></i>
+            <span>Dashboard</span>
+          </button>
+          <button data-tab="research" class="flex flex-col items-center p-2 text-xs">
+            <i data-lucide="microscope" class="w-5 h-5 mb-1"></i>
+            <span>Research</span>
+          </button>
+          <button data-tab="chat" class="flex flex-col items-center p-2 text-xs">
+            <i data-lucide="message-square-code" class="w-5 h-5 mb-1"></i>
+            <span>AI Chat</span>
+          </button>
+          <button data-tab="profile" class="flex flex-col items-center p-2 text-xs">
+            <i data-lucide="sliders" class="w-5 h-5 mb-1"></i>
+            <span>Profile</span>
+          </button>
+        </div>
+
+        <!-- Dashboard Tab Pane -->
+        <div id="tab-dashboard" class="tab-pane flex-1 overflow-y-auto p-6 space-y-6">
+          <!-- Top Row Grid (Quick Stats) -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <!-- Sleep Regularity Index Card -->
+            <div class="bg-glass backdrop-blur-md border border-glassBorder rounded-2xl p-5 hover:border-emerald-500/40 transition-all duration-300 group hover:shadow-[0_0_20px_rgba(16,185,129,0.08)]">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold tracking-wider text-slate-400 uppercase">Sleep Regularity</span>
+                <span class="p-2 bg-emerald-500/10 rounded-xl text-emerald-400 group-hover:scale-110 transition-transform duration-200">
+                  <i data-lucide="activity" class="w-4 h-4"></i>
+                </span>
+              </div>
+              <div class="mt-4 flex items-baseline space-x-2">
+                <span id="stat-sri-value" class="text-3xl font-extrabold tracking-tight">--</span>
+                <span class="text-sm font-medium text-slate-400">/ 100</span>
+              </div>
+              <p id="stat-sri-desc" class="text-xs text-slate-400 mt-2 flex items-center">
+                <i data-lucide="info" class="w-3.5 h-3.5 mr-1 text-slate-500"></i>
+                Sleep Regularity Index Proxy
+              </p>
+            </div>
+
+            <!-- Sleep Duration Card -->
+            <div class="bg-glass backdrop-blur-md border border-glassBorder rounded-2xl p-5 hover:border-indigo-500/40 transition-all duration-300 group hover:shadow-[0_0_20px_rgba(99,102,241,0.08)]">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold tracking-wider text-slate-400 uppercase">Time Asleep</span>
+                <span class="p-2 bg-indigo-500/10 rounded-xl text-indigo-400 group-hover:scale-110 transition-transform duration-200">
+                  <i data-lucide="moon" class="w-4 h-4"></i>
+                </span>
+              </div>
+              <div class="mt-4 flex items-baseline space-x-2">
+                <span id="stat-asleep-value" class="text-3xl font-extrabold tracking-tight">-- hrs</span>
+              </div>
+              <p id="stat-asleep-target" class="text-xs text-slate-400 mt-2 flex items-center">
+                <i data-lucide="trending-up" class="w-3.5 h-3.5 mr-1 text-indigo-400"></i>
+                Target: -- hrs (Dynamic)
+              </p>
+            </div>
+
+            <!-- Sleep Debt Card -->
+            <div class="bg-glass backdrop-blur-md border border-glassBorder rounded-2xl p-5 hover:border-rose-500/40 transition-all duration-300 group hover:shadow-[0_0_20px_rgba(244,63,94,0.08)]">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold tracking-wider text-slate-400 uppercase">Accumulated Debt</span>
+                <span class="p-2 bg-rose-500/10 rounded-xl text-rose-400 group-hover:scale-110 transition-transform duration-200">
+                  <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                </span>
+              </div>
+              <div class="mt-4 flex items-baseline space-x-2">
+                <span id="stat-debt-value" class="text-3xl font-extrabold tracking-tight">-- hrs</span>
+              </div>
+              <p id="stat-debt-desc" class="text-xs text-slate-400 mt-2 flex items-center">
+                <i data-lucide="info" class="w-3.5 h-3.5 mr-1 text-rose-400"></i>
+                Sleep debt over rolling window
+              </p>
+            </div>
+
+            <!-- Activity / Fatigue Extension Card -->
+            <div class="bg-glass backdrop-blur-md border border-glassBorder rounded-2xl p-5 hover:border-amber-500/40 transition-all duration-300 group hover:shadow-[0_0_20px_rgba(245,158,11,0.08)]">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold tracking-wider text-slate-400 uppercase">Fatigue Extension</span>
+                <span class="p-2 bg-amber-500/10 rounded-xl text-amber-400 group-hover:scale-110 transition-transform duration-200">
+                  <i data-lucide="battery-charging" class="w-4 h-4"></i>
+                </span>
+              </div>
+              <div class="mt-4 flex items-baseline space-x-2">
+                <span id="stat-fatigue-value" class="text-3xl font-extrabold tracking-tight">+-- hrs</span>
+              </div>
+              <p id="stat-fatigue-desc" class="text-xs text-slate-400 mt-2 flex items-center">
+                <i data-lucide="flame" class="w-3.5 h-3.5 mr-1 text-amber-500 animate-pulse"></i>
+                From -- mins active yesterday
+              </p>
+            </div>
+          </div>
+
+          <!-- Mid Section: Visualizations -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Sleep Stages Pie Chart -->
+            <div class="lg:col-span-1 bg-glass border border-glassBorder rounded-2xl p-6 flex flex-col justify-between">
+              <div>
+                <h3 class="text-lg font-bold text-slate-100 flex items-center">
+                  <i data-lucide="pie-chart" class="w-4 h-4 mr-2 text-indigo-400"></i>
+                  Sleep Stages Distribution
+                </h3>
+                <p class="text-xs text-slate-400 mt-1">Comparison of actual cycles versus reference targets</p>
+              </div>
+              <!-- Pie Chart Container -->
+              <div class="my-6 flex justify-center">
+                <div id="sleep-stages-chart" class="w-full max-w-[280px] min-h-[220px]"></div>
+              </div>
+              <!-- Legend & Details -->
+              <div id="sleep-stages-legend" class="space-y-2.5">
+                <!-- Dynamic legend insertion -->
+              </div>
+            </div>
+
+            <!-- Sleep Duration & Target Trend Chart -->
+            <div class="lg:col-span-2 bg-glass border border-glassBorder rounded-2xl p-6 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="text-lg font-bold text-slate-100 flex items-center">
+                    <i data-lucide="trending-up" class="w-4 h-4 mr-2 text-indigo-400"></i>
+                    Sleep History & Advisor Targets
+                  </h3>
+                  <p class="text-xs text-slate-400 mt-1">Daily duration compared against dynamic targets</p>
+                </div>
+                <div class="flex space-x-2">
+                  <button id="days-btn-7" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">7d</button>
+                  <button id="days-btn-14" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-slate-800 text-slate-400 border border-glassBorder hover:bg-slate-700/50">14d</button>
+                  <button id="days-btn-30" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-slate-800 text-slate-400 border border-glassBorder hover:bg-slate-700/50">30d</button>
+                </div>
+              </div>
+
+              <!-- Trend Chart Container -->
+              <div class="mt-6 flex-1 min-h-[300px]">
+                <div id="sleep-history-chart"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Section: Fast Health Stats & Indicators -->
+          <div class="bg-glass border border-glassBorder rounded-2xl p-6">
+            <h3 class="text-lg font-bold text-slate-100 flex items-center mb-4">
+              <i data-lucide="clipboard-list" class="w-4 h-4 mr-2 text-indigo-400"></i>
+              Deterministic Indicators
+            </h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <div class="bg-[#121724]/40 p-4 rounded-xl border border-glassBorder">
+                <span class="text-xs font-semibold tracking-wider text-slate-400 uppercase block mb-1">Calories Burned (Active)</span>
+                <div class="flex items-center space-x-3">
+                  <span id="ind-calories" class="text-2xl font-bold text-slate-200">--</span>
+                  <span class="text-xs text-amber-500 font-medium px-2 py-0.5 bg-amber-500/10 rounded border border-amber-500/20">kcal</span>
+                </div>
+                <span class="text-xs text-slate-500 block mt-1.5">Energy expenditure in prior 24h</span>
+              </div>
+              <div class="bg-[#121724]/40 p-4 rounded-xl border border-glassBorder">
+                <span class="text-xs font-semibold tracking-wider text-slate-400 uppercase block mb-1">Time In Bed vs Awake</span>
+                <div class="flex items-center space-x-3">
+                  <span id="ind-bed-awake" class="text-2xl font-bold text-slate-200">-- / --</span>
+                  <span class="text-xs text-slate-400 font-medium">hrs</span>
+                </div>
+                <span class="text-xs text-slate-500 block mt-1.5">Calculated awake percentage</span>
+              </div>
+              <div class="bg-[#121724]/40 p-4 rounded-xl border border-glassBorder">
+                <span class="text-xs font-semibold tracking-wider text-slate-400 uppercase block mb-1">Rolling Sleep Average</span>
+                <div class="flex items-center space-x-3">
+                  <span id="ind-rolling-avg" class="text-2xl font-bold text-slate-200">--</span>
+                  <span class="text-xs text-indigo-400 font-medium px-2 py-0.5 bg-indigo-500/10 rounded border border-indigo-500/20">hrs avg</span>
+                </div>
+                <span class="text-xs text-slate-500 block mt-1.5">Multi-day rolling baseline sleep</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Research Dossier Tab Pane -->
+        <div id="tab-research" class="tab-pane flex-1 overflow-y-auto p-6 space-y-6 hidden">
+          <div class="border-b border-glassBorder pb-4">
+            <h2 class="text-2xl font-extrabold tracking-tight text-slate-100 flex items-center">
+              <i data-lucide="microscope" class="w-6 h-6 mr-3 text-indigo-400"></i>
+              Calculated Research Statistics
+            </h2>
+            <p class="text-sm text-slate-400 mt-1">Grounding metrics in peer-reviewed sleep and health science publications</p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Windred 2024: SRI & Mortality -->
+            <div class="bg-glass border border-glassBorder rounded-2xl p-5 hover:border-emerald-500/40 transition-all duration-300 group flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-emerald-400 uppercase bg-emerald-500/10 px-2.5 py-1 rounded border border-emerald-500/20">Mortality Risk</span>
+                  <span class="text-xs text-slate-500 font-medium">Windred et al., 2024</span>
+                </div>
+                <h3 class="text-lg font-bold text-slate-200 mt-3 group-hover:text-emerald-300 transition-colors">SRI & All-Cause Mortality</h3>
+                <div class="mt-4 bg-[#121724]/60 p-4 rounded-xl border border-glassBorder space-y-2">
+                  <div class="flex justify-between text-xs">
+                    <span class="text-slate-400">SRI Score</span>
+                    <span id="wind-sri" class="font-bold text-slate-200">--</span>
+                  </div>
+                  <div class="flex justify-between text-xs">
+                    <span class="text-slate-400">SRI Quintile</span>
+                    <span id="wind-quintile" class="font-bold text-slate-200">--</span>
+                  </div>
+                </div>
+                <div class="mt-4 space-y-2.5 text-xs text-slate-300">
+                  <div class="flex items-start">
+                    <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 mr-2 shrink-0 mt-0.5"></i>
+                    <span id="wind-all-cause">--</span>
+                  </div>
+                  <div class="flex items-start">
+                    <i data-lucide="heart" class="w-4 h-4 text-rose-400 mr-2 shrink-0 mt-0.5"></i>
+                    <span id="wind-cardio">--</span>
+                  </div>
+                </div>
+              </div>
+              <div class="mt-5 pt-4 border-t border-glassBorder/60">
+                <span class="text-[11px] text-slate-400 font-medium block italic" id="wind-benefit">--</span>
+              </div>
+            </div>
+
+            <!-- Nedeltcheva 2010: Body Composition -->
+            <div class="bg-glass border border-glassBorder rounded-2xl p-5 hover:border-indigo-500/40 transition-all duration-300 group flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-indigo-400 uppercase bg-indigo-500/10 px-2.5 py-1 rounded border border-indigo-500/20">Metabolism</span>
+                  <span class="text-xs text-slate-500 font-medium">Nedeltcheva, 2010</span>
+                </div>
+                <h3 class="text-lg font-bold text-slate-200 mt-3 group-hover:text-indigo-300 transition-colors">Fat Loss & Muscle Retention</h3>
+                
+                <!-- Circular Progress Ring (SVG) for Fat Loss Efficiency -->
+                <div class="my-4 flex items-center justify-center space-x-6">
+                  <div class="relative w-20 h-20">
+                    <svg class="w-full h-full transform -rotate-90">
+                      <circle cx="40" cy="40" r="34" class="stroke-[#1e293b]" stroke-width="6" fill="transparent" />
+                      <circle id="ned-efficiency-ring" cx="40" cy="40" r="34" class="stroke-indigo-400" stroke-width="6" fill="transparent" stroke-dasharray="213.6" stroke-dashoffset="213.6" stroke-linecap="round" />
+                    </svg>
+                    <div class="absolute inset-0 flex items-center justify-center">
+                      <span id="ned-efficiency-val" class="text-sm font-extrabold text-slate-200">--%</span>
+                    </div>
+                  </div>
+                  <div>
+                    <span class="text-xs text-slate-400 block font-semibold uppercase tracking-wider">Fat Loss Efficiency</span>
+                    <span class="text-[10px] text-slate-500">Rate of fat loss vs lean body mass</span>
+                  </div>
+                </div>
+
+                <div class="bg-[#121724]/60 p-4 rounded-xl border border-glassBorder flex justify-between items-center text-xs">
+                  <span class="text-slate-400">Muscle Loss Penalty</span>
+                  <span id="ned-muscle-penalty" class="font-extrabold text-amber-400">--x rate</span>
+                </div>
+              </div>
+              <div class="mt-5 pt-4 border-t border-glassBorder/60">
+                <span class="text-[11px] text-slate-300 font-medium block leading-relaxed" id="ned-benefit">--</span>
+              </div>
+            </div>
+
+            <!-- Van Dongen 2003: Cognitive Impairment -->
+            <div class="bg-glass border border-glassBorder rounded-2xl p-5 hover:border-amber-500/40 transition-all duration-300 group flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-amber-400 uppercase bg-amber-500/10 px-2.5 py-1 rounded border border-amber-500/20">Cognitive Risk</span>
+                  <span class="text-xs text-slate-500 font-medium">Van Dongen, 2003</span>
+                </div>
+                <h3 class="text-lg font-bold text-slate-200 mt-3 group-hover:text-amber-300 transition-colors">Attention & Sleep Deprivation</h3>
+                
+                <div class="mt-4 grid grid-cols-2 gap-3">
+                  <div class="bg-[#121724]/60 p-3 rounded-xl border border-glassBorder text-center">
+                    <span class="text-[10px] text-slate-500 font-semibold uppercase">PVT Lapses</span>
+                    <span id="vd-lapses" class="text-xl font-extrabold text-slate-200 block mt-0.5">--</span>
+                  </div>
+                  <div class="bg-[#121724]/60 p-3 rounded-xl border border-glassBorder text-center">
+                    <span class="text-[10px] text-slate-500 font-semibold uppercase">Lapses Increase</span>
+                    <span id="vd-increase" class="text-xl font-extrabold text-rose-400 block mt-0.5">+--</span>
+                  </div>
+                </div>
+
+                <div class="mt-4 bg-[#121724]/60 p-4 rounded-xl border border-glassBorder flex items-center justify-between text-xs">
+                  <div class="flex items-center space-x-2">
+                    <i data-lucide="skull" class="w-4 h-4 text-rose-400 animate-pulse"></i>
+                    <span class="text-slate-400">Equivalent Deprivation</span>
+                  </div>
+                  <span id="vd-deprivation" class="font-extrabold text-slate-200">-- days TSD</span>
+                </div>
+              </div>
+              <div class="mt-5 pt-4 border-t border-glassBorder/60 text-xs text-slate-400">
+                <span class="leading-relaxed block">Predicts psychomotor vigilance lapses compared to continuous total sleep deprivation (TSD).</span>
+              </div>
+            </div>
+
+            <!-- Leproult 2011: Endocrine (Testosterone) -->
+            <div class="bg-glass border border-glassBorder rounded-2xl p-5 hover:border-violet-500/40 transition-all duration-300 group flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-violet-400 uppercase bg-violet-500/10 px-2.5 py-1 rounded border border-violet-500/20">Endocrine</span>
+                  <span class="text-xs text-slate-500 font-medium">Leproult, 2011</span>
+                </div>
+                <h3 class="text-lg font-bold text-slate-200 mt-3 group-hover:text-violet-300 transition-colors">Testosterone & Cellular Aging</h3>
+                
+                <div class="mt-4 bg-[#121724]/60 p-4 rounded-xl border border-glassBorder space-y-3">
+                  <div>
+                    <span class="text-[10px] text-slate-400 font-semibold uppercase">Endocrine Prediction</span>
+                    <span id="lep-drop" class="text-sm font-bold text-slate-200 block mt-0.5">--</span>
+                  </div>
+                  <div class="flex justify-between items-center text-xs border-t border-glassBorder/60 pt-2.5">
+                    <span class="text-slate-400">Equiv. Endocrine Aging</span>
+                    <span id="lep-aging" class="font-extrabold text-violet-400">-- years</span>
+                  </div>
+                </div>
+              </div>
+              <div class="mt-5 pt-4 border-t border-glassBorder/60 text-xs text-slate-400">
+                <span>Evaluates the rapid endocrine drop and accelerated aging effects of sleep restriction.</span>
+              </div>
+            </div>
+
+            <!-- Prather 2015: Immune System -->
+            <div class="bg-glass border border-glassBorder rounded-2xl p-5 hover:border-sky-500/40 transition-all duration-300 group flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-sky-400 uppercase bg-sky-500/10 px-2.5 py-1 rounded border border-sky-500/20">Immunity</span>
+                  <span class="text-xs text-slate-500 font-medium">Prather, 2015</span>
+                </div>
+                <h3 class="text-lg font-bold text-slate-200 mt-3 group-hover:text-sky-300 transition-colors">Viral Susceptibility Index</h3>
+                
+                <div class="mt-4 grid grid-cols-2 gap-3">
+                  <div class="bg-[#121724]/60 p-3 rounded-xl border border-glassBorder text-center">
+                    <span class="text-[10px] text-slate-500 font-semibold uppercase">Risk Multiplier</span>
+                    <span id="pr-multiplier" class="text-xl font-extrabold text-slate-200 block mt-0.5">--x</span>
+                  </div>
+                  <div class="bg-[#121724]/60 p-3 rounded-xl border border-glassBorder text-center">
+                    <span class="text-[10px] text-slate-500 font-semibold uppercase">Risk Increase</span>
+                    <span id="pr-risk-increase" class="text-xl font-extrabold text-rose-400 block mt-0.5">+--%</span>
+                  </div>
+                </div>
+              </div>
+              <div class="mt-5 pt-4 border-t border-glassBorder/60 text-xs text-slate-400">
+                <span>Calculates odds ratio of contracting rhinovirus relative to optimal sleep &gt; 7 hours.</span>
+              </div>
+            </div>
+
+            <!-- Mah 2011: Athletic Performance -->
+            <div class="bg-glass border border-glassBorder rounded-2xl p-5 hover:border-pink-500/40 transition-all duration-300 group flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-pink-400 uppercase bg-pink-500/10 px-2.5 py-1 rounded border border-pink-500/20">Performance</span>
+                  <span class="text-xs text-slate-500 font-medium">Mah, 2011</span>
+                </div>
+                <h3 class="text-lg font-bold text-slate-200 mt-3 group-hover:text-pink-300 transition-colors">Athletic & Motor Accuracy</h3>
+                
+                <div class="mt-4 bg-[#121724]/60 p-4 rounded-xl border border-glassBorder space-y-2 text-xs">
+                  <div class="flex justify-between items-center">
+                    <span class="text-slate-400">Fine Motor Accuracy</span>
+                    <span id="mah-accuracy" class="font-extrabold text-emerald-400">+--%</span>
+                  </div>
+                  <div class="flex justify-between items-center">
+                    <span class="text-slate-400">Sprint Speed Boost</span>
+                    <span id="mah-sprint" class="font-extrabold text-emerald-400">+--%</span>
+                  </div>
+                </div>
+              </div>
+              <div class="mt-5 pt-4 border-t border-glassBorder/60 text-xs text-slate-400">
+                <span>Assesses improvements in reaction time, sprint performance, and shooting accuracy with sleep extension.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- AI Sleep Advisor Tab Pane -->
+        <div id="tab-chat" class="tab-pane flex-1 overflow-hidden p-6 flex flex-col min-h-0 hidden">
+          <div class="border-b border-glassBorder pb-4 flex items-center justify-between shrink-0">
+            <div>
+              <h2 class="text-2xl font-extrabold tracking-tight text-slate-100 flex items-center">
+                <i data-lucide="message-square-code" class="w-6 h-6 mr-3 text-indigo-400"></i>
+                AI Sleep Advisor Chat
+              </h2>
+              <p class="text-sm text-slate-400 mt-1">Chat-driven recommendations grounded in clinical sleep guidelines</p>
+            </div>
+            
+            <button id="reset-chat-btn" class="flex items-center space-x-2 px-3 py-1.5 rounded-lg border border-glassBorder text-xs text-slate-400 hover:text-slate-200 hover:bg-[#161C2C]/50 transition-colors">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              <span>Reset Chat</span>
+            </button>
+          </div>
+
+          <!-- Notification Toast for AI applied updates -->
+          <div id="ai-update-alert" class="mt-4 bg-indigo-500/10 border border-indigo-500/30 rounded-xl p-3.5 text-xs text-indigo-300 flex items-center justify-between animate-pulse hidden shrink-0">
+            <div class="flex items-center space-x-2.5">
+              <span class="p-1 bg-indigo-500/20 rounded text-indigo-400 shrink-0">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+              </span>
+              <span><strong>Smart Update:</strong> The AI Sleep Advisor has updated your habit profile automatically.</span>
+            </div>
+            <button id="view-profile-alert-btn" class="px-2.5 py-1 bg-indigo-500/20 hover:bg-indigo-500/30 rounded text-indigo-200 border border-indigo-500/40 transition-colors font-medium">
+              View Profile
+            </button>
+          </div>
+
+          <!-- Chat Body Workspace -->
+          <div class="flex-1 flex flex-col md:flex-row gap-6 mt-4 min-h-0">
+            <!-- Chat Panel -->
+            <div class="flex-1 flex flex-col bg-glass border border-glassBorder rounded-2xl overflow-hidden min-h-0">
+              <!-- Message Stream -->
+              <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-4">
+                <!-- Initial Advisor Welcome Message -->
+                <div class="flex items-start space-x-3.5">
+                  <div class="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0">
+                    <i data-lucide="brain-circuit" class="w-5 h-5"></i>
+                  </div>
+                  <div class="bg-[#161C2C]/40 border border-glassBorder rounded-2xl rounded-tl-none p-4 max-w-[85%]">
+                    <p class="text-sm leading-relaxed text-slate-300">
+                      Hi, I am your <strong>SomnoSight AI Advisor</strong>. I analyze your Google Health metrics, match them with your constraints and habits, and synthesize advice grounded in peer-reviewed scientific studies.
+                    </p>
+                    <p class="text-sm leading-relaxed text-slate-300 mt-2">
+                      Click the button below to fetch today's clinical report, or ask me anything directly!
+                    </p>
+                    <button id="get-initial-advice-btn" class="mt-4 flex items-center space-x-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-indigo-600/20 hover:shadow-indigo-500/30 active:scale-95 transition-all">
+                      <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                      <span>Fetch Sleep Analysis</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Chat Input Box -->
+              <div class="p-4 border-t border-glassBorder bg-[#0c101a]/60">
+                <form id="chat-form" class="flex items-center space-x-3">
+                  <input type="text" id="chat-input" placeholder="Ask about sleep debt, caffeine cutoff, SRI optimization..." class="flex-1 bg-[#121724]/80 border border-glassBorder rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all text-slate-200 placeholder-slate-500">
+                  <button type="submit" class="p-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl shadow-lg shadow-indigo-600/20 hover:shadow-indigo-500/30 active:scale-95 transition-all shrink-0">
+                    <i data-lucide="send" class="w-4 h-4"></i>
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            <!-- Quick Suggestions panel -->
+            <div class="w-full md:w-64 bg-glass border border-glassBorder rounded-2xl p-4 flex flex-col justify-between shrink-0">
+              <div class="space-y-4">
+                <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center">
+                  <i data-lucide="help-circle" class="w-3.5 h-3.5 mr-1.5 text-indigo-400"></i>
+                  Quick Questions
+                </h4>
+                <div class="space-y-2" id="quick-prompts-container">
+                  <button class="quick-prompt-btn w-full text-left text-xs bg-[#121724]/40 hover:bg-[#121724]/80 p-2.5 rounded-xl border border-glassBorder hover:border-indigo-500/30 transition-all text-slate-300">
+                    What does my SRI proxy score mean for health?
+                  </button>
+                  <button class="quick-prompt-btn w-full text-left text-xs bg-[#121724]/40 hover:bg-[#121724]/80 p-2.5 rounded-xl border border-glassBorder hover:border-indigo-500/30 transition-all text-slate-300">
+                    How is activity fatigue impacting my sleep target?
+                  </button>
+                  <button class="quick-prompt-btn w-full text-left text-xs bg-[#121724]/40 hover:bg-[#121724]/80 p-2.5 rounded-xl border border-glassBorder hover:border-indigo-500/30 transition-all text-slate-300">
+                    Suggest habit updates to reduce my sleep debt.
+                  </button>
+                  <button class="quick-prompt-btn w-full text-left text-xs bg-[#121724]/40 hover:bg-[#121724]/80 p-2.5 rounded-xl border border-glassBorder hover:border-indigo-500/30 transition-all text-slate-300">
+                    Explain the endocrine and aging results.
+                  </button>
+                </div>
+              </div>
+              <div class="bg-[#121724]/40 p-3.5 rounded-xl border border-glassBorder text-[10px] text-slate-400 leading-relaxed mt-4">
+                <p>The AI advisor is backed by Google Gemini 3.5 Flash and cross-references your live profile before responding.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Profile & Habits Tab Pane -->
+        <div id="tab-profile" class="tab-pane flex-1 overflow-y-auto p-6 space-y-6 hidden">
+          <div class="border-b border-glassBorder pb-4 flex justify-between items-center">
+            <div>
+              <h2 class="text-2xl font-extrabold tracking-tight text-slate-100 flex items-center">
+                <i data-lucide="sliders" class="w-6 h-6 mr-3 text-indigo-400"></i>
+                Profile & Habits Config
+              </h2>
+              <p class="text-sm text-slate-400 mt-1">Configure wake-up time slots, earliest bedtimes, active choices, and goal preferences</p>
+            </div>
+            
+            <button id="save-profile-btn" class="flex items-center space-x-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-indigo-600/20 hover:shadow-indigo-500/30 active:scale-95 transition-all">
+              <i data-lucide="save" class="w-4 h-4"></i>
+              <span>Save Configurations</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Constraints Form Card -->
+            <div class="bg-glass border border-glassBorder rounded-2xl p-6 space-y-5">
+              <h3 class="text-lg font-bold text-slate-100 flex items-center">
+                <i data-lucide="clock" class="w-4 h-4 mr-2 text-indigo-400"></i>
+                Daily Wakeup & Bedtime Constraints
+              </h3>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Weekday Wakeup</label>
+                  <div class="relative">
+                    <input type="time" id="prof-weekday-wakeup" class="w-full bg-[#121724]/80 border border-glassBorder rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-slate-200">
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Weekend Wakeup</label>
+                  <div class="relative">
+                    <input type="time" id="prof-weekend-wakeup" class="w-full bg-[#121724]/80 border border-glassBorder rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-slate-200">
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Earliest Bedtime</label>
+                  <div class="relative">
+                    <input type="time" id="prof-earliest-bedtime" class="w-full bg-[#121724]/80 border border-glassBorder rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-slate-200">
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Latest Bedtime</label>
+                  <div class="relative">
+                    <input type="time" id="prof-latest-bedtime" class="w-full bg-[#121724]/80 border border-glassBorder rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-slate-200">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Active Goals Card -->
+            <div class="bg-glass border border-glassBorder rounded-2xl p-6 space-y-5">
+              <h3 class="text-lg font-bold text-slate-100 flex items-center">
+                <i data-lucide="target" class="w-4 h-4 mr-2 text-indigo-400"></i>
+                Active Habit Goals
+              </h3>
+
+              <div class="space-y-4">
+                <div>
+                  <div class="flex justify-between text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+                    <span>Target SRI Score</span>
+                    <span id="sri-slider-val" class="text-indigo-400 font-bold">80</span>
+                  </div>
+                  <input type="range" id="prof-target-sri" min="50" max="100" class="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-500">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Extension Strategy</label>
+                    <select id="prof-extension-strategy" class="w-full bg-[#121724]/80 border border-glassBorder rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-slate-200">
+                      <option value="gradual">Gradual (+15m / week)</option>
+                      <option value="intensive">Intensive (+30m / week)</option>
+                      <option value="none">Maintain Baseline</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Catchup Sleep (Weekend)</label>
+                    <select id="prof-weekend-catchup" class="w-full bg-[#121724]/80 border border-glassBorder rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-slate-200">
+                      <option value="true">Allowed</option>
+                      <option value="false">Disallowed (Strict Bedtime)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- User Preferences Preferences Panel (List & Input) -->
+            <div class="lg:col-span-2 bg-glass border border-glassBorder rounded-2xl p-6 space-y-4">
+              <h3 class="text-lg font-bold text-slate-100 flex items-center">
+                <i data-lucide="heart" class="w-4 h-4 mr-2 text-indigo-400"></i>
+                User Preferences & Lifestyle Guidelines
+              </h3>
+              
+              <div class="space-y-3" id="preferences-list-container">
+                <!-- Dynamic insertion of preferences -->
+              </div>
+
+              <!-- Add New Preference -->
+              <div class="pt-3 border-t border-glassBorder/60 flex space-x-3">
+                <input type="text" id="add-pref-input" placeholder="Add custom lifestyle preference (e.g., 'Cuts off caffeine after 14:00')..." class="flex-1 bg-[#121724]/80 border border-glassBorder rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-slate-200">
+                <button id="add-pref-btn" class="flex items-center space-x-1.5 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 rounded-xl text-xs font-semibold border border-glassBorder hover:border-indigo-500/30 active:scale-95 transition-all text-slate-300 shrink-0">
+                  <i data-lucide="plus" class="w-4 h-4"></i>
+                  <span>Add</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div id="global-loading" class="fixed inset-0 bg-[#080B11]/90 backdrop-blur-md flex flex-col items-center justify-center z-50 transition-opacity duration-300">
+    <div class="w-12 h-12 border-4 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin"></div>
+    <p class="text-sm font-semibold text-slate-300 mt-4 tracking-wide uppercase" id="loading-text">Analyzing Sleep Data...</p>
+  </div>
+
+  <!-- App Main Code -->
+  <script src="app.js" type="module"></script>
+</body>
+</html>
