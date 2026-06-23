@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from auth import get_credentials
 from client import GoogleHealthClient
-from metrics import process_sleep_advisor_metrics, RuleConfig
+from metrics import process_sleep_advisor_metrics, RuleConfig, parse_rfc3339_to_datetime
 
 
 def format_timestamp(dt: datetime) -> str:
@@ -35,7 +35,7 @@ def generate_mock_data() -> tuple:
         awake = 0.5
         session = asleep + awake
         
-        bedtime = night_date.replace(hour=23, minute=30 + (i * 15), second=0, microsecond=0)
+        bedtime = night_date.replace(hour=23, minute=30, second=0, microsecond=0) + timedelta(minutes=i * 15)
         wakeup = bedtime + timedelta(hours=session)
         
         # Calculate stages
@@ -167,7 +167,7 @@ def render_html_dashboard(results: Dict[str, Any], is_mock: bool, output_path: s
                     </div>
                     <div class="text-2xl font-bold text-white mb-3">{(stages["deep_sleep_ratio"] * 100):.1f}%</div>
                     <div class="w-full bg-gray-800 rounded-full h-2">
-                        <div class="bg-blue-500 h-2 rounded-full" style="width: {min(100, stages['deep_sleep_ratio'] * 100 / 0.15 * 100):.1f}%"></div>
+                        <div class="bg-blue-500 h-2 rounded-full" style="width: {min(100, stages['deep_sleep_ratio'] / 0.15 * 100):.1f}%"></div>
                     </div>
                     <div class="text-xs mt-2 text-gray-400">Delta: <span class="{ 'text-emerald-400' if stages['deep_sleep_delta'] >= 0 else 'text-rose-400' }">{stages['deep_sleep_delta']*100:+.1f}%</span></div>
                 </div>
@@ -180,7 +180,7 @@ def render_html_dashboard(results: Dict[str, Any], is_mock: bool, output_path: s
                     </div>
                     <div class="text-2xl font-bold text-white mb-3">{(stages["rem_sleep_ratio"] * 100):.1f}%</div>
                     <div class="w-full bg-gray-800 rounded-full h-2">
-                        <div class="bg-purple-500 h-2 rounded-full" style="width: {min(100, stages['rem_sleep_ratio'] * 100 / 0.20 * 100):.1f}%"></div>
+                        <div class="bg-purple-500 h-2 rounded-full" style="width: {min(100, stages['rem_sleep_ratio'] / 0.20 * 100):.1f}%"></div>
                     </div>
                     <div class="text-xs mt-2 text-gray-400">Delta: <span class="{ 'text-emerald-400' if stages['rem_sleep_delta'] >= 0 else 'text-rose-400' }">{stages['rem_sleep_delta']*100:+.1f}%</span></div>
                 </div>
@@ -316,30 +316,50 @@ def main():
         active_points = client.get_active_minutes(start_time_str)
         calorie_points = client.get_active_energy_burned(start_time_str)
         
-        # Aggregate active minutes and calories from yesterday
-        # Default to 0.0 if not found
+        # Get start time of the target sleep session to define the 24h prior activity window
+        if sleep_data:
+            target_sleep = sleep_data[0]
+            sleep_start_time = parse_rfc3339_to_datetime(target_sleep.get("sleep", {}).get("interval", {}).get("startTime", ""))
+            activity_start_limit = sleep_start_time - timedelta(hours=24)
+            print(f"Filtering activity points to 24h window before sleep: {format_timestamp(activity_start_limit)} to {format_timestamp(sleep_start_time)}")
+        else:
+            activity_start_limit = now - timedelta(hours=24)
+            sleep_start_time = now
+
+        # Aggregate active minutes and calories from that 24h window
         active_mins = 0.0
         calories = 0.0
         if active_points:
             for p in active_points:
-                levels = p.get("activeMinutes", {}).get("activeMinutesByActivityLevel", [])
-                if not levels:
-                    levels = p.get("activeMinutesByActivityLevel", [])
-                for lvl in levels:
-                    val = lvl.get("activeMinutes") or lvl.get("duration", "0")
-                    active_mins += float(val)
+                p_start_str = p.get("activeMinutes", {}).get("interval", {}).get("startTime") or p.get("interval", {}).get("startTime", "")
+                if not p_start_str:
+                    continue
+                p_start = parse_rfc3339_to_datetime(p_start_str)
+                if activity_start_limit <= p_start <= sleep_start_time:
+                    levels = p.get("activeMinutes", {}).get("activeMinutesByActivityLevel", [])
+                    if not levels:
+                        levels = p.get("activeMinutesByActivityLevel", [])
+                    for lvl in levels:
+                        val = lvl.get("activeMinutes") or lvl.get("duration", "0")
+                        active_mins += float(val)
         if calorie_points:
             for p in calorie_points:
-                val = p.get("activeEnergyBurned", {}).get("kcal")
-                if val is None:
-                    val = p.get("active_energy_burned", {}).get("kcal")
-                if val is None:
-                    val = p.get("kcal")
-                if val is None:
-                    val = p.get("activeEnergyBurned", {}).get("calories")
-                if val is None:
-                    val = p.get("calories", 0.0)
-                calories += float(val)
+                p_start_str = p.get("activeEnergyBurned", {}).get("interval", {}).get("startTime") or p.get("interval", {}).get("startTime", "")
+                if not p_start_str:
+                    continue
+                p_start = parse_rfc3339_to_datetime(p_start_str)
+                if activity_start_limit <= p_start <= sleep_start_time:
+                    val = p.get("activeEnergyBurned", {}).get("kcal")
+                    if val is None:
+                        val = p.get("active_energy_burned", {}).get("kcal")
+                    if val is None:
+                        val = p.get("kcal")
+                    if val is None:
+                        val = p.get("activeEnergyBurned", {}).get("calories")
+                    if val is None:
+                        val = p.get("calories", 0.0)
+                    calories += float(val)
+            
         activity_data = {
             "active_minutes": active_mins,
             "calories_burned": calories
