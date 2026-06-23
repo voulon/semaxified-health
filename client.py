@@ -5,7 +5,6 @@ from google.oauth2.credentials import Credentials
 
 # Set up logging
 logger = logging.getLogger("GoogleHealthClient")
-logging.basicConfig(level=logging.INFO)
 
 BASE_URL = "https://health.googleapis.com/v4"
 

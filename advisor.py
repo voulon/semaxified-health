@@ -12,7 +12,7 @@ from metrics import RuleConfig
 load_dotenv()
 
 # Set default model
-MODEL_NAME = os.getenv("GEMINI_MODEL_NAME", "gemini-1.5-flash")
+MODEL_NAME = os.getenv("GEMINI_MODEL_NAME", "gemini-3.5-flash")
 
 
 def load_research_excerpts(papers_json_path: str = "research/papers.json") -> Dict[str, Any]:
@@ -51,11 +51,9 @@ def get_relevant_excerpts(results: Dict[str, Any], papers: Dict[str, Any]) -> st
         excerpts.append(f"RESEARCH TOPIC: Exercise & Sleep Architecture\nCitations:\n" + "\n".join(f" - {c}" for c in p["citations"]) + f"\nFindings: {p['findings']}")
         
     # 4. Long-term average sleep metrics (Body comp / Immune / Testosterone)
-    # Estimate average sleep from the computed research stats references
-    avg_sleep = results["calculated_research_statistics"]["nedeltcheva_2010_body_composition"]["fat_loss_efficiency_percent"]
-    # We retrieve the actual average from Nedeltcheva model parameters or calculate it directly.
-    # For robust selection, we include body comp & immune if actual sleep is restricted (duration delta is negative)
-    if t_metrics["actual_asleep_hours"] < 7.0:
+    avg_sleep = indicators.get("rolling_average_sleep_hours", 7.5)
+    # Trigger body comp & immune risks if the rolling average sleep is restricted (< 7.0h)
+    if avg_sleep < 7.0:
         if "body_composition" in papers:
             p = papers["body_composition"]
             excerpts.append(f"RESEARCH TOPIC: Sleep Duration & Energy Partitioning (Fat/Muscle)\nCitations:\n" + "\n".join(f" - {c}" for c in p["citations"]) + f"\nFindings: {p['findings']}")
@@ -213,6 +211,17 @@ def query_advisor(
         
         print(f"Sending prompt to Gemini ({MODEL_NAME})...")
         response = model.generate_content(prompt)
+        
+        # Guard against blocked/empty generation
+        if not response.candidates or not response.candidates[0].content.parts:
+            logger_err_msg = "Gemini returned an empty response or it was blocked by safety settings."
+            print(f"[ERROR] {logger_err_msg}")
+            return {
+                "advice": f"API Warning: {logger_err_msg} Please try again.",
+                "updates_applied": False,
+                "prompt": prompt
+            }
+            
         response_text = response.text
         
         # Check for habit updates in the response
@@ -220,6 +229,9 @@ def query_advisor(
         match = re.search(r"<json_habit_update>(.*?)</json_habit_update>", response_text, re.DOTALL)
         if match:
             json_str = match.group(1).strip()
+            # Strip out markdown code blocks (e.g. ```json ... ```) if present
+            json_str = re.sub(r"```json\s*(.*?)\s*```", r"\1", json_str, flags=re.DOTALL).strip()
+            json_str = re.sub(r"```\s*(.*?)\s*```", r"\1", json_str, flags=re.DOTALL).strip()
             try:
                 updates = json.loads(json_str)
                 # Apply updates to profile.json

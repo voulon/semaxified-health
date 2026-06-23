@@ -2,7 +2,7 @@ import os
 import sys
 import json
 import webbrowser
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Any
 
 # Ensure project root is in sys.path to import local modules
@@ -330,7 +330,7 @@ def main():
         creds = get_credentials()
         client = GoogleHealthClient(creds)
         
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         start_date = now - timedelta(days=7)
         start_time_str = format_timestamp(start_date)
         

@@ -1,3 +1,4 @@
+import math
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from pydantic import BaseModel, Field
@@ -33,8 +34,8 @@ def parse_rfc3339_to_datetime(ts: str) -> datetime:
 
 def calculate_sleep_durations(sleep_point: Dict[str, Any]) -> Dict[str, float]:
     """Calculates total sleep duration and stage breakdowns in hours from a Google Health sleep point."""
-    sleep_data = sleep_point.get("sleep", {})
-    interval = sleep_data.get("interval", {})
+    sleep_data = sleep_point.get("sleep") or {}
+    interval = sleep_data.get("interval") or {}
     
     start_ts = interval.get("startTime", "")
     end_ts = interval.get("endTime", "")
@@ -91,8 +92,7 @@ def calculate_sleep_durations(sleep_point: Dict[str, Any]) -> Dict[str, float]:
 def calculate_sri_proxy(sleep_history: List[Dict[str, Any]]) -> float:
     """Calculates a proxy Sleep Regularity Index (SRI) from 0 to 100 based on bedtime & wakeup variances.
     
-    Windred et al. 2024 and Phillips et al. 2017 define SRI as alignment of sleep/wake states 24h apart.
-    Here we calculate deviation of sleep onset/wake times from their averages.
+    Uses circular statistics on the 1440-minute day to avoid boundary discontinuities (noon/midnight).
     """
     if len(sleep_history) < 2:
         return 80.0  # Default fallback for single data point
@@ -101,33 +101,50 @@ def calculate_sri_proxy(sleep_history: List[Dict[str, Any]]) -> float:
     wakeup_offsets = []
     
     for point in sleep_history:
-        sleep_data = point.get("sleep", {})
-        interval = sleep_data.get("interval", {})
-        start_time = parse_rfc3339_to_datetime(interval.get("startTime", ""))
-        end_time = parse_rfc3339_to_datetime(interval.get("endTime", ""))
+        sleep_data = point.get("sleep") or {}
+        interval = sleep_data.get("interval") or {}
+        start_ts = interval.get("startTime", "")
+        end_ts = interval.get("endTime", "")
+        if not start_ts or not end_ts:
+            continue
+            
+        start_time = parse_rfc3339_to_datetime(start_ts)
+        end_time = parse_rfc3339_to_datetime(end_ts)
         
         # Represent bedtime and wakeup time as minutes since midnight
         bed_minutes = start_time.hour * 60 + start_time.minute
         wake_minutes = end_time.hour * 60 + end_time.minute
         
-        # Handle wrap-around bedtimes (e.g. 23:00 vs 01:00)
-        # Shift times after noon (720 mins) to be negative offsets relative to midnight if necessary
-        if bed_minutes > 720:
-            bed_minutes -= 1440
-            
-        # Handle wrap-around wakeup times
-        if wake_minutes > 720:
-            wake_minutes -= 1440
-            
         bedtime_offsets.append(bed_minutes)
         wakeup_offsets.append(wake_minutes)
-    # Calculate average bedtime and wakeup time
-    avg_bedtime = sum(bedtime_offsets) / len(bedtime_offsets)
-    avg_wakeup = sum(wakeup_offsets) / len(wakeup_offsets)
+        
+    if len(bedtime_offsets) < 2:
+        return 80.0
+        
+    # Helper for circular mean
+    def get_circular_mean(minutes_list: List[float]) -> float:
+        sin_sum = 0.0
+        cos_sum = 0.0
+        for m in minutes_list:
+            angle = (m / 1440.0) * 2.0 * math.pi
+            sin_sum += math.sin(angle)
+            cos_sum += math.cos(angle)
+        avg_sin = sin_sum / len(minutes_list)
+        avg_cos = cos_sum / len(minutes_list)
+        avg_angle = math.atan2(avg_sin, avg_cos)
+        # Convert back to minutes, ensuring positive offset [0, 1440)
+        return (avg_angle / (2.0 * math.pi) * 1440.0) % 1440.0
+        
+    # Helper for circular deviation
+    def get_circular_deviation(m: float, avg_m: float) -> float:
+        diff = abs(m - avg_m) % 1440.0
+        return min(diff, 1440.0 - diff)
+        
+    avg_bedtime = get_circular_mean(bedtime_offsets)
+    avg_wakeup = get_circular_mean(wakeup_offsets)
     
-    # Calculate average absolute deviation in minutes
-    avg_bed_dev = sum(abs(x - avg_bedtime) for x in bedtime_offsets) / len(bedtime_offsets)
-    avg_wake_dev = sum(abs(x - avg_wakeup) for x in wakeup_offsets) / len(wakeup_offsets)
+    avg_bed_dev = sum(get_circular_deviation(x, avg_bedtime) for x in bedtime_offsets) / len(bedtime_offsets)
+    avg_wake_dev = sum(get_circular_deviation(x, avg_wakeup) for x in wakeup_offsets) / len(wakeup_offsets)
     
     # SRI Proxy formula: Start at 100, penalize 0.25 points per minute of average bedtime/wakeup deviation
     sri = 100.0 - (0.25 * avg_bed_dev) - (0.25 * avg_wake_dev)
@@ -372,7 +389,8 @@ def process_sleep_advisor_metrics(
             "accumulated_sleep_debt_hours": sleep_debt,
             "activity_fatigue_extension_hours": activity_fatigue,
             "prior_day_active_minutes": active_mins,
-            "prior_day_calories_burned": calories
+            "prior_day_calories_burned": calories,
+            "rolling_average_sleep_hours": avg_sleep_in_window
         },
         "calculated_research_statistics": {
             "van_dongen_2003_cognitive": cognitive,

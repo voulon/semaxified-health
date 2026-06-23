@@ -90,6 +90,12 @@ def test_calculate_sri_proxy():
     sri_deviated = calculate_sri_proxy([s1, s2_shifted, s3])
     assert sri_deviated < 100.0
 
+    # Test circular wrap-around at midnight (23:50 vs 00:10)
+    s4 = make_mock_sleep_point("2026-06-20T23:50:00Z", "2026-06-21T07:00:00Z", [])
+    s5 = make_mock_sleep_point("2026-06-21T00:10:00Z", "2026-06-22T07:00:00Z", [])
+    sri_wrap = calculate_sri_proxy([s4, s5])
+    assert sri_wrap == 97.5
+
 
 def test_calculate_rolling_debt():
     config = RuleConfig(baseline_sleep_target_hours=8.0)
