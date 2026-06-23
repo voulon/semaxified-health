@@ -2,7 +2,7 @@
   "user_constraints": {
     "weekday_wakeup_time": "07:30",
     "weekend_wakeup_time": "09:00",
-    "earliest_bedtime": "22:00",
+    "earliest_bedtime": "22:15",
     "latest_bedtime": "01:00"
   },
   "active_habit_goals": {
